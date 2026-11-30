@@ -1,0 +1,17 @@
+{
+  "source_sha256": "1f0148b81261f9703dc8982b86df5ce8309781f5bce3d2c9c019edb2ca514fe9",
+  "queries": {
+    "where is webhook signature verification implemented": {
+      "anchor": "services.auth.verify_signature",
+      "explanation": "The reviewed showcase result points to the signature verifier called by the webhook handler."
+    },
+    "where is the checkout total calculated": {
+      "anchor": "services.checkout.checkout_total",
+      "explanation": "The reviewed showcase result points to the function that multiplies each item price by quantity and adds the line totals."
+    },
+    "where does retry call the audit helper": {
+      "anchor": "utils.retry.retry_with_audit",
+      "explanation": "The reviewed showcase result points to the retry function in the retry and audit call cycle."
+    }
+  }
+}

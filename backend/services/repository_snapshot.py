@@ -286,7 +286,7 @@ def _inventory(files):
     return sorted(inventory)
 
 
-def _copy_files(destination: Path, files, clone: Path | None = None) -> str:
+def _copy_files(destination: Path | None, files, clone: Path | None = None) -> str:
     process = subprocess.Popen(
         ["git", "cat-file", "--batch"], cwd=clone, env=_git_environment(),
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -303,10 +303,11 @@ def _copy_files(destination: Path, files, clone: Path | None = None) -> str:
             name = relative.encode("utf-8")
             digest.update(len(name).to_bytes(4, "big") + name + size.to_bytes(8, "big"))
             digest.update(contents)
-            path = destination / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("xb") as stream:
-                stream.write(contents)
+            if destination is not None:
+                path = destination / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("xb") as stream:
+                    stream.write(contents)
     return digest.hexdigest()
 
 
@@ -337,6 +338,13 @@ def _read_local_file(source: Path, info: os.stat_result, size: int) -> bytes:
 def discard_snapshot(path: Path, storage: Path) -> None:
     if path.parent == storage and path.resolve() == path and path.is_dir():
         shutil.rmtree(path)
+
+
+def snapshot_content_hash(path: Path, storage: Path) -> str:
+    if path.parent != storage:
+        raise RepositoryInputError("The snapshot is outside managed repository storage.")
+    source = _local_source(str(path), storage)
+    return _copy_files(None, _inventory(_local_files(source, storage)))
 
 
 def acquire_snapshot(source: str | None, storage: Path, import_root: Path, git_hosts: str) -> Snapshot:

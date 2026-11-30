@@ -64,8 +64,9 @@ async def _persist_graph(source: str | None, db: AsyncSession, settings: Setting
     return repo
 
 
-async def _embed_repository(repo_id: int, db: AsyncSession, provider: AIProvider,
-                            dimensions: int) -> str:
+async def _embed_repository(repo: Repo, db: AsyncSession, provider: AIProvider,
+                            dimensions: int, model: str) -> str:
+    repo_id = repo.id
     async with db.begin():
         result = await db.execute(
             select(Node.id, Node.qualified_name, Node.signature, Node.docstring, Node.body_text)
@@ -86,7 +87,8 @@ async def _embed_repository(repo_id: int, db: AsyncSession, provider: AIProvider
             ]
             vectors = await provider.embed_texts(excerpts)
             if len(vectors) != len(batch) or any(
-                len(vector) != dimensions or not all(map(math.isfinite, vector)) for vector in vectors
+                len(vector) != dimensions or not all(map(math.isfinite, vector)) or not any(vector)
+                for vector in vectors
             ):
                 raise ValueError("The embedding provider returned invalid vectors.")
             updates.extend({"id": row.id, "embedding": vector}
@@ -94,7 +96,8 @@ async def _embed_repository(repo_id: int, db: AsyncSession, provider: AIProvider
     async with db.begin():
         for offset in range(0, len(updates), BATCH_SIZE):
             await db.execute(update(Node), updates[offset:offset + BATCH_SIZE])
-        await db.execute(update(Repo).where(Repo.id == repo_id).values(embedding_status="ready"))
+        repo.embedding_status = "ready"
+        repo.embedding_model = model
     return "ready"
 
 
@@ -122,7 +125,9 @@ async def ingest_repository(repo_path_or_url: str | None, db: AsyncSession, *,
     provider = None
     try:
         provider = GeminiProvider(settings)
-        status = await _embed_repository(repo_id, db, provider, settings.EMBEDDING_DIMENSIONS)
+        status = await _embed_repository(
+            repo, db, provider, settings.EMBEDDING_DIMENSIONS, settings.GEMINI_EMBEDDING_MODEL,
+        )
     except asyncio.CancelledError:
         status = "cancelled"
         raise

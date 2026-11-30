@@ -16,7 +16,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from xml.etree import ElementTree
 
-from validate_harness import REPO, source_snapshot, validate
+if __package__:
+    from .validate_harness import REPO, source_snapshot, validate
+else:
+    from validate_harness import REPO, source_snapshot, validate
 
 BACKEND = Path(__file__).resolve().parents[1]
 

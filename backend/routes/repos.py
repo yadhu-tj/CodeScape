@@ -1,38 +1,34 @@
 """Repository ingestion, graph retrieval, and local symbol search."""
 
 from collections import Counter
-from collections.abc import AsyncIterator
-import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import case, or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 if __package__ == "backend.routes":
     from ..models import Edge, Node, Repo
     from ..schemas.common import api_response
+    from ..services.graph_context import EDGE_FIELDS, NODE_FIELDS
+    from ..services.graph_rag_service import SearchMode, hybrid_graph_search
     from ..services.ingestion_service import ingest_repository
     from ..services.repository_snapshot import RepositoryInputError
 else:
     from models import Edge, Node, Repo
     from schemas.common import api_response
+    from services.graph_context import EDGE_FIELDS, NODE_FIELDS
+    from services.graph_rag_service import SearchMode, hybrid_graph_search
     from services.ingestion_service import ingest_repository
     from services.repository_snapshot import RepositoryInputError
+
+from .dependencies import session
 
 
 router = APIRouter(prefix="/api/v1/repos", tags=["repositories"])
 REPO_FIELDS = (
     Repo.id, Repo.name, Repo.source_url, Repo.commit_sha, Repo.source_sha256, Repo.status,
-    Repo.embedding_status, Repo.ingested_at,
-)
-NODE_FIELDS = (
-    Node.id, Node.qualified_name, Node.kind, Node.route_path, Node.file_path,
-    Node.start_line, Node.end_line, Node.signature, Node.complexity,
-)
-EDGE_FIELDS = (
-    Edge.id, Edge.src_node_id, Edge.dst_node_id, Edge.kind, Edge.confidence,
-    Edge.call_site_line, Edge.raw_callee_expr,
+    Repo.embedding_status, Repo.embedding_model, Repo.ingested_at,
 )
 
 
@@ -45,12 +41,8 @@ class IngestionRequest(BaseModel):
 
 class SearchRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
-    query: str = Field(min_length=1, max_length=250)
-
-
-async def session(request: Request) -> AsyncIterator[AsyncSession]:
-    async with request.app.state.database.sessions() as db:
-        yield db
+    query: str = Field(max_length=250)
+    mode: SearchMode | None = None
 
 
 async def _repo(db: AsyncSession, repo_id: int) -> dict:
@@ -106,25 +98,11 @@ async def graph(repo_id: int, db: AsyncSession = Depends(session)):
 
 
 @router.post("/{repo_id}/search")
-async def lexical_search(repo_id: int, payload: SearchRequest, db: AsyncSession = Depends(session)):
-    await _repo(db, repo_id)
-    terms = list(dict.fromkeys(re.findall(r"\w+", payload.query.lower())))[:16]
-    matches = []
-    if terms:
-        names = [Node.qualified_name.icontains(term, autoescape=True) for term in terms]
-        source_text = [
-            or_(Node.signature.icontains(term, autoescape=True), Node.docstring.icontains(term, autoescape=True),
-                Node.route_path.icontains(term, autoescape=True))
-            for term in terms
-        ]
-        score = sum(case((name, 4), (excerpt, 1), else_=0) for name, excerpt in zip(names, source_text))
-        rows = await db.execute(
-            select(*NODE_FIELDS).where(
-                Node.repo_id == repo_id, Node.kind.in_(("function", "class")), or_(*names, *source_text)
-            ).order_by(score.desc(), Node.id).limit(10)
-        )
-        matches = [dict(row) for row in rows.mappings()]
-    return api_response({
-        "search_mode": "lexical_fallback", "anchor_node": matches[0] if matches else None,
-        "secondary_matches": matches[1:],
-    }, "Local symbol search" if matches else "No matching symbols")
+async def search(repo_id: int, payload: SearchRequest, request: Request, db: AsyncSession = Depends(session)):
+    if not payload.query:
+        raise HTTPException(400, "Enter a search query.")
+    repo = await _repo(db, repo_id)
+    settings = request.app.state.settings
+    mode = payload.mode or ("replay" if settings.DEMO_MODE else "lexical_fallback")
+    result = await hybrid_graph_search(repo, payload.query, db, mode, settings)
+    return api_response(result, "Search completed" if result["anchor_node"] else "No matching symbols")

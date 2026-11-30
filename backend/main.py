@@ -9,13 +9,19 @@ from starlette.exceptions import HTTPException
 if __package__:
     from .config import Settings
     from .database import Database
+    from .routes.nodes import router as nodes_router
+    from .routes.patches import router as patches_router
     from .routes.repos import router as repos_router
+    from .routes.runs import router as runs_router
     from .schemas.common import api_response, error_response
     from .services.queue_service import LogStreamBroker
 else:
     from config import Settings
     from database import Database
+    from routes.nodes import router as nodes_router
+    from routes.patches import router as patches_router
     from routes.repos import router as repos_router
+    from routes.runs import router as runs_router
     from schemas.common import api_response, error_response
     from services.queue_service import LogStreamBroker
 
@@ -42,6 +48,9 @@ def create_app(demo_mode: bool | None = None) -> FastAPI:
     application = FastAPI(title="CodeScape", lifespan=lifespan)
     application.state.settings = settings
     application.include_router(repos_router)
+    application.include_router(nodes_router)
+    application.include_router(runs_router)
+    application.include_router(patches_router)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=[origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()],

@@ -1,0 +1,12 @@
+{
+  "contract_id": "payflow-core.checkout-price-required",
+  "version": 1,
+  "symbol": "services.checkout.checkout_total",
+  "file": "services/checkout.py",
+  "source_sha256": "1f0148b81261f9703dc8982b86df5ce8309781f5bce3d2c9c019edb2ca514fe9",
+  "oracle_sha256": "640d410b9493bac9778f9e647ed3101248457a006b039ef0eb7d477a9e0b85a5",
+  "reviewed_input": [{"quantity": 2}],
+  "input_contract": "An item is a dictionary. A missing price_cents field must produce a checkout validation error. The selected case supplies a valid quantity to isolate the missing price.",
+  "expected_outcome": "ValueError: Price is required",
+  "controls": ["Zero integer prices are accepted", "Omitted quantity defaults to one"]
+}
