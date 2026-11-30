@@ -155,17 +155,53 @@ Python files and keeps repository-relative file paths.
 
 The graph includes symbol spans and confidence-tagged calls, imports, and
 inheritance. Unresolved calls retain their source expression and line.
-The search endpoint reports `lexical_fallback` and searches symbol names,
-signatures, docstrings, and route paths locally.
+Search defaults to `lexical_fallback` in a normal session and searches stored
+names, signatures, docstrings, route paths, and source text. Each result
+includes its actual `search_mode`, the anchor, and the anchor's immediate
+callers, callees and unresolved outgoing calls.
 
 To enable hosted enrichment for an import, send `"embed": true`. This sends
 redacted function and class excerpts to the configured Gemini service. The
 structural graph remains available when enrichment is disabled, unavailable, or
 fails. Demo mode keeps enrichment disabled.
 
+To use semantic search, ingest with `"embed": true` and send
+`{"query":"Where is the checkout total calculated?","mode":"live_semantic"}`.
+The browser offers the same option in its search mode selector. Live search
+uses the configured Gemini provider for the redacted query and a bounded
+source summary. It uses vectors recorded for the configured embedding model.
+Run Alembic revision 0003 and re-ingest older embedded snapshots to record their
+model. Query embedding errors or weak matches use local search. A summary
+failure preserves the semantic anchor and call context.
+
+Select **Reviewed replay** and search for **Where is the checkout total
+calculated?** to try the offline replay on the bundled showcase. Replay
+falls back to local text search for queries outside the reviewed set. Demo mode
+defaults to replay and uses no hosted provider.
+
 To run the PostgreSQL API tests, set `CODESCAPE_PHASE2_TEST_DATABASE_URL` to a
 disposable database migrated to `head` and run
 `python -m unittest backend.tests.test_phase2_ingestion -v`.
+
+## Explore the IG1 walkthrough
+
+Start the backend with a migrated PostgreSQL database. From `frontend/`, run
+`npm ci` and `npm run dev` with Node.js 20.19+ on the 20.x line, or 22.12 and later. Open the local URL
+printed by Vite and choose **Load payflow-core**. The file rail and 3D graph
+both open the same read-only source inspector.
+
+Choose `verify_signature` and select **Trace blast radius** to see the two-hop
+path to `/api/v1/stripe`. Application impact and test callers appear in separate
+groups. The API accepts `max_depth` from 1 through 12, with a default of 6.
+Set `include_unresolved=true` to include the counted call sites in the response.
+
+For the sandbox walkthrough, select `services.checkout.checkout_total` and
+choose **Run reviewed test**. The authored contract expects a validation error
+when an item omits its price. Review the proposed diff and choose **Verify this
+patch** to run the contract and four baseline tests in a fresh container. The
+backend needs access to the local Docker engine and prepared
+`codescape-sandbox:latest` image. On Windows, run the sandbox-enabled backend
+in the WSL environment that has Docker and access to the image.
 
 ## Documentation
 

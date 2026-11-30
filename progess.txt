@@ -67,6 +67,16 @@ Last updated: 2026-11-26 (India Standard Time)
   WSL. Confirmed the same event replayed from PostgreSQL with Redis disabled.
   Removed the temporary test records and stopped the test Redis instance.
 
+2026-11-26 | Gemini retries and fallback
+- Isolated one-word requests returned HTTP 503 for Gemini 3.6 Flash (14.1
+  seconds) and Gemini 4 Hydrogen (9.7 seconds). Flash-Lite remains the local
+  reasoning model.
+- Added one randomized retry for Gemini HTTP 503 responses and an opt-in
+  fallback for patch drafting. The primary request, retry, and fallback share
+  the 30-second draft deadline. Embedding retries use the configured model.
+- All 13 backend tests passed, including simulated 503s, fallback, and deadline
+  cancellation. Live fallback and generated tests remain unverified.
+
 2026-11-26 | Phase 2 repository ingestion completed
 - Implemented bounded local and HTTPS snapshots, two-pass Tree-sitter analysis,
   PostgreSQL graph persistence, repository APIs and local symbol search.
@@ -93,3 +103,23 @@ Last updated: 2026-11-26 (India Standard Time)
   found no schema drift.
 - Both GitHub Actions workflows passed on the initial Phase 2 review commit
   c117549. The Phase 2 workflow verifies ingestion against PostgreSQL 16.
+
+2026-11-30 | IG1 checkout walkthrough verified
+- Added node inspection, cycle-safe reverse call traversal and a 3D file
+  and source workspace. Chrome showed the Stripe route at two hops,
+  separate test callers and three unresolved call sites.
+- The reviewed checkout regression reproduced twice after four clean
+  baseline passes. The authored candidate passed all seven selected tests
+  in a fourth fresh container. Artifact and source integrity checks passed.
+- Local evidence: data/evidence/ig1-checkout.json
+
+2026-11-30 | Phase 3 search implemented and verified
+- Added live semantic search, reviewed offline replay, and local text search
+  with shared call context. All 41 backend tests and the frontend build passed.
+- Applied Alembic revision 0003 to the configured local database. Alembic
+  found no schema drift. There were no older snapshots to re-ingest.
+- Imported the bundled payflow-core as repository #3 and verified 56
+  gemini-embedding-2 vectors. A live query selected checkout_total, found
+  two direct call sites, and returned an AI summary.
+- Verified in the browser that reviewed replay and local fallback show their
+  actual search mode and open the matched source.
