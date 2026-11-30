@@ -11,12 +11,13 @@ if importlib.util.find_spec("tree_sitter_python") is None:
     raise unittest.SkipTest("Phase 2 tests require the backend dependencies.")
 
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from tree_sitter import Parser
 
 from backend.main import create_app
-from backend.models import Node, Repo
+from backend.models import Edge, Node, Repo
 from backend.services import repository_snapshot
+from backend.services.checkout_demo_service import CONTRACT
 from backend.services.python_graph import LANGUAGE, PythonGraph, analyze_snapshot
 from backend.services.repository_snapshot import RepositoryInputError, SHOWCASE, acquire_snapshot
 
@@ -365,6 +366,7 @@ class RepositoryAPITests(unittest.TestCase):
             "DATABASE_URL": os.environ["CODESCAPE_PHASE2_TEST_DATABASE_URL"],
             "REPOS_STORAGE_PATH": str(Path(temporary.name) / "snapshots"),
             "REPOS_IMPORT_ROOT": temporary.name,
+            "EPHEMERAL_RUNS_PATH": str(Path(temporary.name) / "runs"),
             "AI_PROVIDER": "gemini",
             "GEMINI_API_KEY": "unit-test-placeholder",
         })
@@ -409,12 +411,214 @@ class RepositoryAPITests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/v1/repos/0/graph").status_code, 404)
         self.assertEqual(self.client.post("/api/v1/repos", json={"source": "../outside"}).status_code, 400)
 
+    def test_search_replay_is_snapshot_scoped_and_provider_free(self):
+        repo = self.post_repo()
+        endpoint = f"/api/v1/repos/{repo['id']}/search"
+        query = "Where is webhook signature verification implemented?"
+        with patch("backend.services.graph_rag_service.GeminiProvider") as provider:
+            replay = self.client.post(endpoint, json={"query": query, "mode": "replay"})
+            with patch.object(self.app.state.settings, "DEMO_MODE", True):
+                demo = self.client.post(endpoint, json={"query": query, "mode": "live_semantic"})
+            unmatched = self.client.post(endpoint, json={"query": "xyznotpresent", "mode": "replay"})
+            provider.assert_not_called()
+        self.assertEqual(replay.status_code, 200, replay.text)
+        self.assertEqual(demo.json(), replay.json())
+        data = replay.json()["data"]
+        self.assertEqual(data["search_mode"], "replay")
+        self.assertEqual(data["anchor_node"]["qualified_name"], "services.auth.verify_signature")
+        self.assertIn("services.webhook_listener.handle_webhook", {row["qualified_name"] for row in data["callers"]})
+        self.assertIsNone(data["ai_summary"])
+        self.assertEqual(unmatched.json()["data"]["search_mode"], "lexical_fallback")
+        self.assertIsNone(unmatched.json()["data"]["anchor_node"])
+        self.assertEqual(self.client.post(endpoint, json={"query": "  "}).status_code, 400)
+        self.assertEqual(self.client.post(endpoint, json={"query": "test", "mode": "invalid"}).status_code, 422)
+
+        fixture = self.app.state.settings.REPOS_IMPORT_ROOT / "other"
+        fixture.mkdir()
+        (fixture / "tool.py").write_text("def example():\n    return 'bodyneedle'\n", encoding="utf-8")
+        other = self.post_repo({"source": "other"})
+        url = f"/api/v1/repos/{other['id']}/search"
+        wrong_snapshot = self.client.post(url, json={"query": query, "mode": "replay"}).json()["data"]
+        self.assertEqual(wrong_snapshot["search_mode"], "lexical_fallback")
+        body_only = self.client.post(url, json={"query": "bodyneedle"}).json()["data"]
+        self.assertEqual(body_only["anchor_node"]["qualified_name"], "tool.example")
+
+    def test_semantic_search_preserves_anchor_when_summary_fails(self):
+        repo = self.post_repo()
+        other = self.post_repo()
+        query_vector = [1.0] + [0.0] * 767
+        selected = [0.8, 0.6] + [0.0] * 766
+        unrelated = [0.0, 1.0] + [0.0] * 766
+        model = self.app.state.settings.GEMINI_EMBEDDING_MODEL
+
+        async def seed_vectors():
+            async with self.app.state.database.sessions.begin() as db:
+                await db.execute(update(Repo).where(Repo.id.in_([repo["id"], other["id"]])).values(
+                    embedding_status="ready", embedding_model=model,
+                ))
+                for repo_id, name, vector in (
+                    (repo["id"], "services.auth.verify_signature", selected),
+                    (repo["id"], "services.checkout.checkout_total", unrelated),
+                    (other["id"], "services.checkout.checkout_total", query_vector),
+                ):
+                    await db.execute(update(Node).where(
+                        Node.repo_id == repo_id, Node.qualified_name == name,
+                    ).values(embedding=vector))
+
+        self.client.portal.call(seed_vectors)
+        endpoint = f"/api/v1/repos/{repo['id']}/search"
+        payload = {"query": "checkout_total", "mode": "live_semantic"}
+        ai = AsyncMock()
+        ai.embed_texts.return_value = [query_vector]
+        ai.summarize_graph_context.side_effect = TimeoutError
+        with patch("backend.services.graph_rag_service.GeminiProvider", return_value=ai) as provider:
+            response = self.client.post(endpoint, json=payload)
+            self.assertEqual(response.status_code, 200, response.text)
+            matched = response.json()["data"]
+            self.assertEqual(matched["search_mode"], "live_semantic")
+            self.assertEqual(matched["anchor_node"]["qualified_name"], "services.auth.verify_signature")
+            self.assertAlmostEqual(matched["anchor_node"]["cosine_distance"], 0.2)
+            self.assertEqual(matched["secondary_matches"], [])
+            self.assertIsNone(matched["ai_summary"])
+            ai.close.assert_awaited_once()
+            ai.summarize_graph_context.side_effect = None
+            ai.summarize_graph_context.return_value = "Context summary"
+            self.assertEqual(self.client.post(endpoint, json=payload).json()["data"]["ai_summary"], "Context summary")
+            ai.embed_texts.return_value = [[1.0]]
+            self.assertEqual(self.client.post(endpoint, json=payload).json()["data"]["search_mode"], "lexical_fallback")
+            ai.embed_texts.return_value = [[-1.0] + [0.0] * 767]
+            self.assertEqual(self.client.post(endpoint, json=payload).json()["data"]["search_mode"], "lexical_fallback")
+            with patch.object(self.app.state.settings, "GEMINI_EMBEDDING_MODEL", "different-model"):
+                mismatched = self.client.post(endpoint, json=payload).json()["data"]
+            self.assertEqual(mismatched["search_mode"], "lexical_fallback")
+            self.assertEqual(provider.call_count, 4)
+
+    def test_showcase_source_inspection_and_reverse_impact(self):
+        expected = json.loads((SHOWCASE.parent / "ground_truth.json").read_text(encoding="utf-8"))
+        graph = self.client.get(f"/api/v1/repos/{self.post_repo()['id']}/graph").json()["data"]
+        nodes = {node["qualified_name"]: node for node in graph["nodes"]}
+        fixture = expected["impact_fixture"]
+        target_id = nodes[fixture["target"]]["id"]
+
+        response = self.client.get(f"/api/v1/nodes/{target_id}")
+        self.assertEqual(response.status_code, 200, response.text)
+        detail = response.json()["data"]
+        self.assertEqual(detail["qualified_name"], fixture["target"])
+        self.assertIn("def verify_signature(", detail["body_text"])
+        self.assertNotIn("embedding", detail)
+        self.assertIn("services.webhook_listener.handle_webhook",
+                      {caller["qualified_name"] for caller in detail["callers"]})
+
+        impact_url = f"/api/v1/nodes/{target_id}/blast-radius"
+        response = self.client.get(impact_url)
+        self.assertEqual(response.status_code, 200, response.text)
+        impact = response.json()["data"]
+        observed_depths = {
+            node["qualified_name"]: int(depth)
+            for depth, group in impact["impacted_nodes_by_depth"].items() for node in group
+        }
+        self.assertEqual(observed_depths, fixture["upstream_minimum_depth"])
+        self.assertEqual([node["route_path"] for node in impact["impacted_entrypoints"]], [fixture["entrypoint"]])
+        self.assertEqual(
+            {
+                node["qualified_name"]
+                for group in impact["impacted_test_callers_by_depth"].values() for node in group
+            },
+            {"tests.test_payflow.test_valid_signature", "tests.test_payflow.test_wrong_well_formed_signature"},
+        )
+        self.assertEqual(len(impact["affected_test_edges"]), 2)
+        self.assertNotIn("unresolved_calls", impact)
+        with_details = self.client.get(impact_url, params={"include_unresolved": True}).json()["data"]
+        self.assertEqual(len(with_details.pop("unresolved_calls")), impact["unresolved_touch_count"])
+        self.assertEqual(with_details, impact)
+
+        first, second = expected["cycle_fixture"]["symbols"]
+        cycle = self.client.get(f"/api/v1/nodes/{nodes[first]['id']}/blast-radius").json()["data"]
+        cycle_names = {
+            node["qualified_name"]: int(depth)
+            for depth, group in cycle["impacted_nodes_by_depth"].items() for node in group
+        }
+        self.assertEqual(cycle_names[second], 1)
+        self.assertNotIn(first, cycle_names)
+        self.assertEqual(self.client.get(impact_url, params={"max_depth": 0}).status_code, 422)
+        self.assertEqual(self.client.get(impact_url, params={"max_depth": 13}).status_code, 422)
+        self.assertEqual(self.client.get("/api/v1/nodes/2147483647").status_code, 404)
+        self.assertEqual(self.client.get("/api/v1/nodes/2147483647/blast-radius").status_code, 404)
+
+    def test_impact_walk_uses_call_edges_in_both_steps_and_keeps_minimum_depth(self):
+        source = self.app.state.settings.REPOS_IMPORT_ROOT / "diamond"
+        source.mkdir()
+        (source / "app.py").write_text(
+            "def leaf(callback):\n    callback()\n    leaf(callback)\n"
+            "def left():\n    leaf(print)\n"
+            "def right():\n    leaf(print)\n"
+            "def detour():\n    left()\n"
+            "def root():\n    left()\n    right()\n    detour()\n"
+            "def unrelated():\n    pass\n",
+            encoding="utf-8",
+        )
+        repo = self.post_repo({"source": "diamond"})
+        other_repo = self.post_repo({"source": "diamond"})
+
+        def node_ids(repo_id):
+            graph = self.client.get(f"/api/v1/repos/{repo_id}/graph").json()["data"]
+            return {node["qualified_name"]: node["id"] for node in graph["nodes"]}
+
+        nodes = node_ids(repo["id"])
+        other = node_ids(other_repo["id"])
+
+        async def insert_unrelated_edges():
+            async with self.app.state.database.sessions.begin() as db:
+                db.add_all([
+                    Edge(repo_id=repo["id"], src_node_id=nodes["app.unrelated"],
+                         dst_node_id=nodes["app.leaf"], kind="imports", confidence="confirmed"),
+                    Edge(repo_id=repo["id"], src_node_id=nodes["app.unrelated"],
+                         dst_node_id=nodes["app.left"], kind="inherits", confidence="confirmed"),
+                    Edge(repo_id=repo["id"], src_node_id=other["app.unrelated"],
+                         dst_node_id=nodes["app.left"], kind="calls", confidence="confirmed"),
+                    Edge(repo_id=other_repo["id"], src_node_id=nodes["app.unrelated"],
+                         dst_node_id=nodes["app.leaf"], kind="calls", confidence="confirmed"),
+                    Edge(repo_id=repo["id"], src_node_id=nodes["app.leaf"],
+                         dst_node_id=other["app.leaf"], kind="calls", confidence="confirmed"),
+                ])
+
+        self.client.portal.call(insert_unrelated_edges)
+        node_url = f"/api/v1/nodes/{nodes['app.leaf']}"
+        detail = self.client.get(node_url).json()["data"]
+        self.assertEqual({row["qualified_name"] for row in detail["callers"]},
+                         {"app.leaf", "app.left", "app.right"})
+        self.assertEqual({row["node_id"] for row in detail["callees"]}, {nodes["app.leaf"]})
+        search = self.client.post(f"/api/v1/repos/{repo['id']}/search", json={"query": "app.leaf"}).json()["data"]
+        self.assertEqual(search["anchor_node"]["id"], nodes["app.leaf"])
+        self.assertEqual(search["callers"], detail["callers"])
+        self.assertEqual(search["callees"], detail["callees"])
+        self.assertEqual(search["unresolved_calls"], detail["unresolved_calls"])
+
+        response = self.client.get(f"{node_url}/blast-radius", params={"include_unresolved": True})
+        self.assertEqual(response.status_code, 200, response.text)
+        impact = response.json()["data"]
+        self.assertEqual(
+            {depth: [node["qualified_name"] for node in group]
+             for depth, group in impact["impacted_nodes_by_depth"].items()},
+            {"1": ["app.left", "app.right"], "2": ["app.detour", "app.root"]},
+        )
+        self.assertEqual({node["qualified_name"] for node in impact["inferred_roots"]}, {"app.root"})
+        self.assertEqual(impact["impacted_entrypoints"], [])
+        self.assertEqual(impact["unresolved_touch_count"], 1)
+        self.assertEqual(impact["unresolved_calls"][0]["raw_callee_expr"], "callback()")
+        self.assertEqual(len(impact["affected_edges"]), 6)
+
+        shallow = self.client.get(f"{node_url}/blast-radius", params={"max_depth": 1}).json()["data"]
+        self.assertEqual(list(shallow["impacted_nodes_by_depth"]), ["1"])
+        self.assertEqual(len(shallow["affected_edges"]), 2)
+
     def test_embeddings_batch_and_fail_without_losing_graph(self):
         mock = AsyncMock()
         mock.embed_texts.side_effect = lambda batch: [[1.0] * 768 for _ in batch]
         with patch("backend.services.ingestion_service.GeminiProvider", return_value=mock):
             enriched = self.post_repo({"embed": True})
             self.assertEqual(enriched["embedding_status"], "ready")
+            self.assertEqual(enriched["embedding_model"], self.app.state.settings.GEMINI_EMBEDDING_MODEL)
             self.assertEqual([len(call.args[0]) for call in mock.embed_texts.await_args_list], [32, 24])
             self.assertEqual(self.client.portal.call(self.stored_embeddings, enriched["id"]), 56)
             mock.embed_texts.side_effect = [[[1.0] * 768] * 32, [[1.0]] * 24]
@@ -422,6 +626,36 @@ class RepositoryAPITests(unittest.TestCase):
             self.assertEqual(failed["embedding_status"], "failed")
             self.assertEqual(self.client.portal.call(self.stored_embeddings, failed["id"]), 0)
         self.assertEqual(self.client.get(f"/api/v1/repos/{failed['id']}/graph").status_code, 200)
+
+    def test_checkout_case_requires_reviewed_symbol_and_persists_review(self):
+        repo = self.post_repo()
+        graph = self.client.get(f"/api/v1/repos/{repo['id']}/graph").json()["data"]
+        nodes = {node["qualified_name"]: node["id"] for node in graph["nodes"]}
+        target = nodes[CONTRACT["symbol"]]
+        detail = self.client.get(f"/api/v1/nodes/{target}").json()["data"]
+        self.assertTrue(detail["checkout_case"])
+        unrelated_node = nodes["services.checkout.apply_discount"]
+        with patch("backend.services.checkout_demo_service._run_checkout") as run:
+            self.assertEqual(self.client.post(f"/api/v1/nodes/{unrelated_node}/chaos-runs").status_code, 409)
+            run.assert_not_called()
+            run.return_value = (
+                "completed", "CONFIRMED_DEFECT", {"contract": CONTRACT}, ("replacement", "diff"),
+            )
+            response = self.client.post(f"/api/v1/nodes/{target}/chaos-runs")
+        self.assertEqual(response.status_code, 201, response.text)
+        recorded = response.json()["data"]
+        self.assertEqual(recorded["classification"], "CONFIRMED_DEFECT")
+        patch_id = recorded["patch"]["id"]
+        self.assertEqual(recorded["patch"]["status"], "proposed")
+        self.assertEqual(self.client.get(f"/api/v1/runs/{recorded['id']}").json()["data"], recorded)
+
+        with patch("backend.services.checkout_demo_service._verify_checkout", return_value=(True, {})) as verify:
+            verified = self.client.post(f"/api/v1/patches/{patch_id}/verify")
+            repeated = self.client.post(f"/api/v1/patches/{patch_id}/verify")
+            verify.assert_called_once()
+        self.assertEqual(verified.status_code, 200, verified.text)
+        self.assertEqual(verified.json()["data"]["status"], "verified")
+        self.assertEqual(repeated.json(), verified.json())
 
     def test_no_key_and_invalid_snapshot(self):
         with patch.object(self.app.state.settings, "GEMINI_API_KEY", None):
@@ -477,3 +711,12 @@ class RepositoryAPITests(unittest.TestCase):
                     and edge["raw_callee_expr"] == site["expression"]
                 ]
                 self.assertEqual(observed, [(site["target_symbol"], site["confidence"])])
+
+        node_ids = {node["qualified_name"]: node["id"] for node in graph["nodes"]}
+        target = node_ids["report_tool.reports.normalize"]
+        impact = self.client.get(f"/api/v1/nodes/{target}/blast-radius").json()["data"]
+        self.assertEqual(
+            [(node["qualified_name"], node["entrypoint_kind"], node["depth"])
+             for node in impact["impacted_entrypoints"]],
+            [("report_tool.__main__", "cli", 3)],
+        )

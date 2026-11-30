@@ -53,7 +53,7 @@
 | 1.8 | `backend/models/patch.py` — `Patch` ORM model | Yadhu | `[x]` | Stores `replacement_code`, `unified_diff`, `verification_report` |
 | 1.9 | `backend/schemas/common.py` — Standard `{success, data, message}` response helpers | Yadhu | `[x]` | Used across all FastAPI endpoints |
 | 1.10 | `backend/utils/redaction.py` — Secret & token scrubber before LLM calls | Yadhu | `[x]` | Regression tests cover triple-quoted secrets, truncated excerpts, and existing single-line assignments. |
-| 1.11 | `backend/services/ai_provider.py` — Abstract `AIProvider` + `GeminiProvider` (`google-genai`) + `OllamaProvider` stub | Yadhu | `[~]` | Routine startup makes no live provider calls. The local reasoning and summary configuration uses `gemini-3.5-flash-lite`. Both live checks and the 768-value `gemini-embedding-2` check passed. CodeScape cancels patch-drafting calls after 30 seconds. A direct `gemini-3.8-flash` request returned text after 70.1 seconds. Structured drafts with that model still need verification. Test generation directs callers to reviewed fixtures. |
+| 1.11 | `backend/services/ai_provider.py` — Abstract `AIProvider` + `GeminiProvider` (`google-genai`) + `OllamaProvider` stub | Yadhu | `[~]` | Flash-Lite reasoning and summary checks and the 768-value embedding check passed. A direct 3.8 Flash request returned text after 70.1 seconds. 3.6 Flash and 4 Hydrogen returned HTTP 503 in isolated tests. One retry on 503 and one opt-in draft fallback share the 30-second draft deadline. Simulated fallback passed. Live fallback and structured drafts with 3.8 Flash remain unverified. Test generation directs callers to reviewed fixtures. |
 | 1.12 | `backend/services/queue_service.py` + `RunEvent` model — durable event persistence and live fan-out | Yadhu | `[x]` | Persist canonical `{run_id, seq, event, ts, payload}` events in PostgreSQL; Redis/in-memory queue are transports only; replay after `?after_seq=` **2026-11-21:** Verified 12 concurrent writes, cursor replay and local live delivery. **2026-11-26:** Redis 7.0.15 delivered a live notification across separate broker instances. PostgreSQL replay returned the same event with Redis disabled. |
 | 1.13 | `backend/main.py` — FastAPI app entry, lifespan `init_db()`, CORS, `--demo` CLI flag | Yadhu | `[x]` | Restrict CORS to `http://localhost:5173`; shared `create_app(demo_mode=None)` supports `python main.py --demo` and `uvicorn main:app` via `DEMO_MODE`; CLI flag explicitly enables demo mode |
 | 1.14 | Verify PostgreSQL tables, constraints and `pgvector` HNSW index | Yadhu | `[x]` | Execute only after task 1.15 baseline migration is applied; verify all six tables, constraints and indexes |
@@ -82,14 +82,14 @@
 
 | # | Task | Owner | Status | Notes |
 |---|---|---|---|---|
-| 3.1 | `graph_rag_service.py` — Implement live semantic query embedding and vector anchor search | Yadhu | `[ ]` | Validate non-empty query and vector dimension; separate live mode from offline replay/lexical fallback. |
-| 3.2 | `graph_rag_service.py` — Stage 2: Deterministic 1-hop incoming callers & outgoing callees expansion | Yadhu | `[ ]` | Same-repository calls only; resolved destinations/confirmed-probable confidence for joins; separately count/list unresolved outgoing calls. |
-| 3.3 | `graph_rag_service.py` — Stage 3: Context packaging + configured summary provider | Yadhu | `[ ]` | Return `ai_summary: null` if provider unavailable/fails; keep deterministic context and identify search mode. |
-| 3.4 | `blast_radius_service.py` — Cycle-safe PostgreSQL `WITH RECURSIVE` reverse caller traversal | Yadhu | `[ ]` | Both steps filter active repo, calls only, known destinations and confirmed/probable confidence; initialize path with target + caller, exclude self-call base rows, deduplicate by minimum depth. |
-| 3.5 | `blast_radius_service.py` — Group callers by hop depth; distinguish confirmed entrypoints from inferred roots | Yadhu | `[ ]` | Routes and supported main/CLI/framework entrypoints are confirmed; zero-known-caller nodes are only inferred roots. |
-| 3.6 | `blast_radius_service.py` — Compute `unresolved_touch_count` & completeness note for impacted subgraph | Yadhu | `[ ]` | Always count distinct unresolved calls sourced at target or impacted callers; `include_unresolved` adds detail only and never changes impacted nodes/depths/counts. |
-| 3.7 | `routes/repos.py` & `routes/nodes.py` — Wire `POST /repos/{id}/search`, `GET /nodes/{id}`, `GET /nodes/{id}/blast-radius` | Yadhu | `[ ]` | |
-| 3.8 | Test Graph-RAG & Blast Radius against `payflow-core` (`verify_signature` & `retry_with_audit` cycle) | Yadhu | `[ ]` | Milestone 3 Verification |
+| 3.1 | `graph_rag_service.py` — Implement live semantic query embedding and vector anchor search | Yadhu | `[x]` | PostgreSQL tests verified repository and model isolation. Applied migration 0003 locally and verified 56 `gemini-embedding-2` vectors for `payflow-core` #3. A live query selected `checkout_total`. |
+| 3.2 | `graph_rag_service.py` — Stage 2: Deterministic 1-hop incoming callers & outgoing callees expansion | Yadhu | `[x]` | Search and the node inspector share same-repository call context and report unresolved outgoing sites. |
+| 3.3 | `graph_rag_service.py` — Stage 3: Context packaging + configured summary provider | Yadhu | `[x]` | Gemini returned a live checkout summary. Mocked summary failure preserved the semantic anchor and its call context. |
+| 3.4 | `blast_radius_service.py` — Cycle-safe PostgreSQL `WITH RECURSIVE` reverse caller traversal | Yadhu | `[x]` | Verified same-repository calls, minimum distance through a diamond, depth limits, self-calls and mutual recursion in PostgreSQL 16. |
+| 3.5 | `blast_radius_service.py` — Group callers by hop depth; distinguish confirmed entrypoints from inferred roots | Yadhu | `[x]` | HTTP routes, explicit Python main guards and CLI modules are supported. Verified Stripe, the CLI fixture and separately inferred roots. Application and test callers use separate groups. |
+| 3.6 | `blast_radius_service.py` — Compute `unresolved_touch_count` & completeness note for impacted subgraph | Yadhu | `[x]` | Both toggle values give the same impacted nodes, depths, edges and count. The count includes unresolved calls sourced at the target and all impacted callers. |
+| 3.7 | `routes/repos.py` & `routes/nodes.py` — Wire `POST /repos/{id}/search`, `GET /nodes/{id}`, `GET /nodes/{id}/blast-radius` | Yadhu | `[x]` | All three endpoints passed PostgreSQL integration checks. |
+| 3.8 | Test Graph-RAG & Blast Radius against `payflow-core` (`verify_signature` & `retry_with_audit` cycle) | Yadhu | `[x]` | M2 traversal and all 41 backend tests passed. The live checkout result included two call sites. Browser checks confirmed replay and local fallback labels and source selection. |
 
 ---
 
@@ -270,7 +270,7 @@ For each new task, record: **Priority** (`P0` blocker / `P1` core / `P2` polish)
 |---|---|---|
 | 1.15 | Add and apply Alembic migration baseline | Execute immediately after SQLAlchemy models `1.4`–`1.8` plus `RunEvent` from `1.12` are defined and before task `1.14`; a fresh database upgrade succeeds and a subsequent schema migration is testable. **2026-11-21:** Applied revision 0001 to the fresh local database; `alembic check` found no schema changes. |
 | 2.10 | Validate repository acquisition safety | `[x]` Verified size limits, traversal and URL rejection, cleanup, and rejection of an actual Linux symlink. |
-| 3.9 | Implement search-mode routing and no-result handling | Live embedding, replay and lexical fallback are explicit; empty/low-confidence matches are handled. |
+| 3.9 | Implement search-mode routing and no-result handling | `[x]` All three modes are labelled. Tests cover blank input, empty results, weak vectors, unavailable embeddings and offline demo routing. |
 | 6.9 | Add canonical WebSocket event envelope and reconnect/replay | `queue_service.py`, `runs.py` and `ws.ts` share `{run_id, seq, event, ts, payload}`; `seq` is monotonic per run; events persist in `run_events`; `?after_seq=` replay is tested. |
 | 7.12 | Benchmark rendering under a defined workload | Graph size/device/browser and frame-time results are recorded; 60 FPS is not claimed universally. |
 
@@ -284,7 +284,7 @@ All original phase rows and task IDs above remain planned. These eight packages 
 |---|---|---|---|---|---|
 | 0.11 | Create `backend/test_harness/contracts/` reviewed fixture for `verify_signature`: source hash/symbol, contract ID/version, documentation reference, valid-input predicate, expected False result and negative controls; fixture code runs only in sandbox. Preserve exactly four passing repository baseline tests. **2026-11-18:** Verified: versioned contract manifest binds exact source and oracle SHA256, documentation, predicate and expected outcomes; two fresh-container runs each give three intended exceptions and four passing controls. Future triage engine is not marked implemented. | P0 | 3–5 h | `[x]` | 0.3, 0.8 |
 | 2.11 | Separate structural ingestion from optional embedding and image preparation. Persist graph with null embeddings when provider is absent; expose labelled lexical search. Record source content hash even for non-git inputs; later verify it before patching. | P0 | 4–8 h | `[x]` Graph persists before opt-in enrichment, and lexical search works with null vectors. Verified reproducible snapshot SHA-256 and migration 0002. Image preparation and patch-time hash checks belong to Phase 4. | 2.1–2.6, 2.8 |
-| 3.10 | Add mixed-kind/self-cycle/mutual-cycle/diamond graph fixtures; both traversal steps and 1-hop joins use same-repo resolved calls only. Toggle changes unresolved detail list only; impacted set/minimum depths/counts are identical. Count includes target; document unknown incoming-call limitation. | P0 | 3–6 h | `[ ]` | 3.2, 3.4–3.6 |
+| 3.10 | Add mixed-kind/self-cycle/mutual-cycle/diamond graph fixtures; both traversal steps and 1-hop joins use same-repo resolved calls only. Toggle changes unresolved detail list only; impacted set/minimum depths/counts are identical. Count includes target; document unknown incoming-call limitation. | P0 | 3–6 h | `[x]` PostgreSQL checks cover traversal, inspector and search call joins. | 3.2, 3.4–3.6 |
 | 4.13 | Define supported Python/pytest/Linux compatibility and explicit import roots; prove root and src-layout collection. Run selected baseline alone first. Prepare pinned reviewed dependencies in a restricted disposable builder, never target hooks on host; retain manifest hash, image digest, Python/import/test metadata and native-host Docker mount evidence. Missing/empty/wholly-skipped/failing baseline prevents verified status. | P0 | 6–12 h | `[ ]` | 0.9–0.10, 2.10, 2.11 |
 | 4.14 | Own hooks once in global reporter, narrow fakes in conftest and explicit global shared-fixture plugin when needed. Test collection/setup/call/teardown reporting and fixture scope across both test locations. Reject duplicate, missing, malformed, partial, zero-test and teardown-error reports. | P0 | 4–8 h | `[ ]` | 4.1, 4.2 |
 | 4.15 | Implement confirmation gates against 0.11: valid invocation/assertion/input, clean baseline, two fresh-container reproductions, setup/fake controls and evidence provenance. Advisory-only general-repository assertions remain low-confidence/anomaly; test that absent fixtures and annotations alone cannot unlock confirmation or drafting. Infrastructure failure uses failed status/null classification/error evidence; timeout remains TIMEOUT. | P0 | 6–12 h | `[ ]` | 0.11, 4.7, 4.13–4.14 |
@@ -297,11 +297,11 @@ The provider/privacy acceptance checks also document aggregate embedding egress:
 
 **When:** after structural graph endpoint readiness and before declaring broad Phase 4 complete. Pull forward the minimum portions of 3.4–3.7, 4.1–4.3, 4.5–4.12, 5.1–5.3, 5.5, 5.7–5.8 and 6.1/6.4/6.6–6.8, plus the applicable supplementary contracts above. This changes execution order, not the scope or completion definition of those tasks.
 
-**Evidence:** load local `payflow-core` → select/source-inspect a node in basic 3D → show call-only impact with unresolved completeness → execute one authored reviewed malformed-signature case in Docker → classify with baseline/reproduction controls → review an authored candidate → verify chaos plus four baseline tests in a fresh container through API/UI. Preserve source/image/test/report identities, host immutability, one invalid-test negative control and an advisory-without-contract negative control. Label authored artifacts; AI generation tasks remain pending until integrated. Defer semantic search, animation polish, Dexie caching and full replay until this gate passes; then complete every original task and final evaluation.
+**Evidence:** load local `payflow-core` → select and inspect a node in basic 3D → trace call-only impact with unresolved completeness and separate test callers → execute the reviewed checkout-price validation case in Docker → classify with baseline and reproduction controls → review the authored candidate → verify the contract and four baseline tests in a fresh container through API/UI. Preserve source, image, test and report identities, host immutability and invalid-test and out-of-scope controls. Semantic search, AI generation, animation polish, Dexie caching and full replay follow IG1.
 
 | Gate | Owner | Status | Acceptance |
 |---|---|---|---|
-| IG1 | Yadhu | `[ ]` Not Started | The API/UI workflow above passes with reviewable evidence; no unimplemented feature is labelled complete. |
+| IG1 | Yadhu | `[x]` Done | Chrome verified repository ingestion, 3D inspection, two-hop Stripe impact, separate test callers, and the authored checkout review. Four distinct network-isolated containers produced a 4/4 baseline, two matching reproductions and a 7/7 verification. Source and test integrity checks passed. Local evidence is in `data/evidence/ig1-checkout.json`. |
 
 ## Architectural Verification Milestones (Self-Checkpoints)
 
@@ -368,13 +368,13 @@ Eight of the nine selected sites matched. The call at `tests/test_legacy.py:18` 
 | Phase 0 (Test Harness & Sandbox Image) | Yadhu | 10 | 10 | `[x]` Done; supplementary 0.11 also complete (11/11) |
 | Phase 1 (Backend Foundation & DB Schema) | Yadhu | 14 | 13 | `[~]` In progress; supplementary 1.15 complete |
 | Phase 2 (Engine 1: Two-Pass Ingestion) | Yadhu | 9 | 9 | `[x]` Complete |
-| Phase 3 (Engine 2 & 3: Graph-RAG & Blast Radius) | Yadhu | 8 | 0 | `[ ]` Not Started |
+| Phase 3 (Engine 2 & 3: Graph-RAG & Blast Radius) | Yadhu | 8 | 8 | `[x]` Done |
 | Phase 4 (Engine 4 & 5: Chaos Sandbox & Patch Loop) | Yadhu | 12 | 0 | `[ ]` Not Started |
 | Phase 5 (Frontend 3D Canvas & Zustand Store) | Yadhu | 9 | 0 | `[ ]` Not Started |
 | Phase 6 (HUD Panels, WS Telemetry & Monaco Diff) | Yadhu | 8 | 0 | `[ ]` Not Started |
 | Phase 7 (`--demo` Mode, Metrics & E2E Testing) | Yadhu | 11 | 0 | `[ ]` Not Started |
-| **Original Parent Work Packages (including pre-coding)** | **Yadhu** | **88** | **37** | `[~]` In Progress |
-| Original supplementary packages | Yadhu | 5 | 2 | `[~]` In Progress (1.15 and 2.10 complete) |
-| Consistency-revision supplementary packages | Yadhu | 8 | 2 | `[~]` In Progress (0.11 and 2.11 complete) |
-| **Original packages including supplements and pre-coding** | **Yadhu** | **101** | **41** | `[~]` In Progress |
+| **Original Parent Work Packages (including pre-coding)** | **Yadhu** | **88** | **45** | `[~]` In Progress |
+| Original supplementary packages | Yadhu | 5 | 3 | `[~]` In Progress (1.15, 2.10 and 3.9 complete) |
+| Consistency-revision supplementary packages | Yadhu | 8 | 3 | `[~]` In Progress (0.11, 2.11 and 3.10 complete) |
+| **Original packages including supplements and pre-coding** | **Yadhu** | **101** | **51** | `[~]` In Progress |
 | Phase 8 (Optional Extensions) | Yadhu | 2 | 0 | `[ ]` Optional |

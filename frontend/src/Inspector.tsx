@@ -1,0 +1,113 @@
+import { lazy, Suspense } from "react";
+
+import type { BlastRadius, Call, NodeDetail, SymbolNode } from "./api";
+import { CheckoutReview } from "./CheckoutReview";
+
+const SourceEditor = lazy(() => import("./SourceEditor"));
+
+interface Props {
+  node: NodeDetail | null;
+  nodeLoading: boolean;
+  nodeError: string | null;
+  impact: BlastRadius | null;
+  impactLoading: boolean;
+  impactError: string | null;
+  showImpact: boolean;
+  onToggleImpact: () => void;
+  onSelect: (id: number) => void;
+  searchSummary: string | null;
+}
+
+function Calls({ title, calls, onSelect }: { title: string; calls: Call[]; onSelect: Props["onSelect"] }) {
+  return <section className="inspector-section">
+    <h3>{title}</h3>
+    {calls.length > 0 ? <ul className="symbol-list">
+      {calls.map((call) => <li key={call.id}>
+        <button title={call.qualified_name} onClick={() => onSelect(call.node_id)}>
+          <span>{call.qualified_name}</span><small>{call.confidence}</small>
+        </button>
+      </li>)}
+    </ul> : <p className="muted">None detected</p>}
+  </section>;
+}
+
+function ImpactGroups({ title, groups, onSelect }: {
+  title: string;
+  groups: Record<string, SymbolNode[]>;
+  onSelect: Props["onSelect"];
+}) {
+  return <section className="inspector-section">
+    <h3>{title}</h3>
+    {Object.keys(groups).length === 0 && <p className="muted">None detected</p>}
+    {Object.entries(groups).map(([depth, nodes]) => <ul className="symbol-list" key={depth}>
+      {nodes.map((node) => <li key={node.id}>
+        <button title={node.qualified_name} onClick={() => onSelect(node.id)}>
+          <span>{node.route_path ?? node.qualified_name}</span>
+          <small>{depth} {depth === "1" ? "hop" : "hops"}</small>
+        </button>
+      </li>)}
+    </ul>)}
+  </section>;
+}
+
+export function Inspector(props: Props) {
+  const { node, nodeError, nodeLoading, impact, impactLoading, impactError, onSelect } = props;
+  return <aside className="inspector" aria-label="Symbol inspector">
+    {!node && <div className="inspector-title">
+      <h2>Inspector</h2>
+      {nodeError ? <p role="alert">{nodeError}</p> :
+        <p className="muted">{nodeLoading ? "Loading source…" : "Choose a symbol in the graph or file list."}</p>}
+    </div>}
+    {node && <>
+      <div className="inspector-title">
+        <div className="symbol-kind">{node.kind}</div>
+        <h2>{node.qualified_name}</h2>
+        <p className="source-location">{node.file_path}:{node.start_line}–{node.end_line}</p>
+        {node.route_path && <p className="route-label">{node.route_path}</p>}
+        <button className="primary-button" aria-pressed={props.showImpact} onClick={props.onToggleImpact}>
+          {props.showImpact ? "Clear blast radius" : "Trace blast radius"}
+        </button>
+      </div>
+      {props.searchSummary && <section className="inspector-section">
+        <h3>AI summary</h3><p className="search-summary">{props.searchSummary}</p>
+      </section>}
+      {props.showImpact && <div aria-live="polite">
+        {impactLoading && <p className="inspector-section muted">Tracing callers…</p>}
+        {impactError && <p className="inspector-section" role="alert">{impactError}</p>}
+        {impact && <>
+          <ImpactGroups title="Application impact" groups={impact.impacted_nodes_by_depth} onSelect={onSelect} />
+          <ImpactGroups title="Test callers" groups={impact.impacted_test_callers_by_depth} onSelect={onSelect} />
+          <section className="inspector-section">
+            <h3>Confirmed entrypoints</h3>
+            {impact.impacted_entrypoints.length > 0 ? <ul className="symbol-list">
+              {impact.impacted_entrypoints.map((entry) => <li key={entry.id}>
+                <button onClick={() => onSelect(entry.id)}>
+                  <span>{entry.route_path ?? entry.qualified_name}</span><small>{entry.entrypoint_kind}</small>
+                </button>
+              </li>)}
+            </ul> : <p className="muted">None detected</p>}
+            <p className="completeness"><strong>{impact.unresolved_touch_count} unresolved call sites.</strong>{" "}
+              {impact.completeness_note}</p>
+          </section>
+        </>}
+      </div>}
+      <section className="inspector-section" aria-label="Read-only source">
+        <h3>Source</h3>
+        <Suspense fallback={<pre className="source-loading">{node.body_text}</pre>}>
+          <SourceEditor node={node} />
+        </Suspense>
+      </section>
+      {node.checkout_case && <CheckoutReview key={node.id} nodeId={node.id} />}
+      <Calls title="Direct callers" calls={node.callers} onSelect={onSelect} />
+      <Calls title="Direct callees" calls={node.callees} onSelect={onSelect} />
+      {node.unresolved_calls.length > 0 && <section className="inspector-section">
+        <h3>Unresolved outgoing calls</h3>
+        <ul className="unresolved-list">
+          {node.unresolved_calls.map((edge) => <li key={edge.id}>
+            <code>{edge.raw_callee_expr}</code>{edge.call_site_line && <small>Line {edge.call_site_line}</small>}
+          </li>)}
+        </ul>
+      </section>}
+    </>}
+  </aside>;
+}

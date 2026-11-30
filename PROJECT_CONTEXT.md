@@ -44,6 +44,7 @@ This consistency revision preserves the five engines, technology choices, origin
 - Keep the existing `include_unresolved: bool = False` parameter for compatibility. It controls whether the response includes the detailed `unresolved_calls` list, never whether unknown destinations can be traversed. Always return `unresolved_touch_count` and `completeness_note`. Count distinct unresolved call-edge IDs whose source is the target or any impacted node; the count is unchanged by the toggle and does not measure unknown incoming callers.
 - Render each null-destination call as a short dashed stub attached to its source, ending at a deterministic local display coordinate with a tooltip for `raw_callee_expr` and call-site line. The endpoint is display geometry only: no database node, graph-library target ID, selectable symbol or traversal target is invented. Do not pass null targets to the force-graph link resolver. The visibility toggle hides these stubs without changing stored edges or completeness counts.
 - Initialize traversal paths with both target and first caller IDs, reject direct self-calls as new impacted nodes, deduplicate output by minimum hop, and bound depth. Include fixtures for self-recursion, mutual recursion, diamond paths, mixed edge kinds and both toggle values.
+- Report Python test callers and their traversed edges separately from application impact. Test callers include symbols in a `tests/` directory and common pytest file names. Whole-source distances and the unresolved count include test callers.
 
 ### Supported repository and dependency contract
 
@@ -72,7 +73,7 @@ Hosted embedding at initial ingestion processes all included function/class chun
 
 Shared `SphereGeometry(1, 16, 16)` saves geometry allocation and buffer memory. Scaling one existing mesh changes neither its triangle count nor its draw-call count, but separate meshes still generally produce separate draw calls. Instancing/batching is a measured optimization if needed, not a benefit automatically supplied by geometry sharing. Report graph size, draw calls, frame-time distribution and hardware/browser; evaluate navigation tasks before claiming 3D is superior to 2D.
 
-Retain all phases and deliverables, but execute the early integration gate **IG1** before completing the broad Phase 4 work: local showcase ingestion, basic 3D source inspection, call-only blast radius, one reviewed contract case, Docker classification, patch review and fresh-container verification through the API/UI. Pull the minimum portions of Phases 3–6 forward; use a deterministic authored test/candidate initially and mark AI generation pending. This gate does not complete the later feature tasks or replace final evaluation. Semantic search, animation polish, caching and full replay follow the working core path.
+Execute the early integration gate **IG1** before completing semantic search or broad Phase 4 work. Pull forward local showcase ingestion, basic 3D source inspection, call-only blast radius, the reviewed checkout-price validation case, Docker classification, patch review and fresh-container verification through the API/UI. Use the deterministic authored test and candidate for IG1. Semantic search, AI generation, animation polish, caching and full replay follow the gate.
 
 ### Failure classifications
 
@@ -102,6 +103,7 @@ Classification precedence: syntax validation first; then established pytest coll
 ### Offline search behaviour
 
 - Live semantic search requires a query embedding from a configured embedding provider. Stored repository vectors cannot embed a new query by themselves.
+- Repositories record the model used for stored vectors. Live search requires the same configured model, and incompatible or unrecorded embeddings use lexical fallback until re-ingested. The v1 semantic eligibility cutoff is cosine distance 0.75, with deterministic ordering by distance and node ID.
 - Offline demo search must use either (a) precomputed benchmark-query/result pairs for replay, or (b) a deterministic lexical fallback over stored symbol metadata and `body_text`.
 - Label replayed/cached results and lexical fallback distinctly in the API/UI. Do not describe these as fresh live semantic Graph-RAG.
 - Live embedding and LLM synthesis remain optional enhancements when the provider is available. A future local provider can enable live offline semantic search.
@@ -354,9 +356,12 @@ CREATE TABLE repos (
     name            VARCHAR(150) NOT NULL,
     source_url      VARCHAR(500),
     commit_sha      VARCHAR(64),
+    source_sha256   VARCHAR(64),
     local_path      VARCHAR(500) NOT NULL,
     image_tag       VARCHAR(150) NOT NULL DEFAULT 'codescape-sandbox:latest',
     status          VARCHAR(30) NOT NULL DEFAULT 'ready', -- 'ingesting', 'ready', 'failed'
+    embedding_status VARCHAR(30) NOT NULL DEFAULT 'disabled',
+    embedding_model TEXT,
     ingested_at     TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 

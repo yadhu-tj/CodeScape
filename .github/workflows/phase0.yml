@@ -36,7 +36,8 @@ jobs:
       - name: Validate fixture syntax, inventory and hashes without executing target code
         run: python backend/utils/validate_harness.py
       - name: Test orchestration and evidence validation without Docker or target imports
-        run: python -m unittest discover -s backend/tests -v
+        # The PostgreSQL workflow installs backend dependencies and runs full discovery.
+        run: python -m unittest -v backend.tests.test_phase0_tools backend.tests.test_redaction
 
   sandbox:
     name: Docker baseline and contract
