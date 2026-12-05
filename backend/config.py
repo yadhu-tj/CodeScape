@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     REPOS_GIT_HOSTS: str = "github.com"
     EPHEMERAL_RUNS_PATH: Path = REPOSITORY_ROOT / "data" / "runs"
     SANDBOX_IMAGE_TAG: str = "codescape-sandbox:latest"
+    SANDBOX_DEPENDENCY_MANIFEST: Path = BACKEND_DIR / "sandbox-requirements.txt"
     SANDBOX_TIMEOUT_SECONDS: PositiveInt = 8
     DEMO_MODE: bool = False
     CORS_ORIGINS: str = "http://localhost:5173"
@@ -59,7 +60,7 @@ class Settings(BaseSettings):
             raise ValueError(f"The PostgreSQL schema requires vector({SCHEMA_EMBEDDING_DIMENSIONS})")
         return value
 
-    @field_validator("REPOS_STORAGE_PATH", "REPOS_IMPORT_ROOT", "EPHEMERAL_RUNS_PATH")
+    @field_validator("REPOS_STORAGE_PATH", "REPOS_IMPORT_ROOT", "EPHEMERAL_RUNS_PATH", "SANDBOX_DEPENDENCY_MANIFEST")
     @classmethod
     def resolve_storage_path(cls, value: Path) -> Path:
         return (REPOSITORY_ROOT / value).resolve()

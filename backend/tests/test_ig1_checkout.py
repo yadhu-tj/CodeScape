@@ -32,7 +32,7 @@ class CheckoutEvidenceTests(unittest.TestCase):
         call = {**setup, "phase": "call"}
         teardown = {**setup, "phase": "teardown"}
         report = {"collected": [node_id], "collection_errors": [], "exit_code": 0}
-        for phases in ([setup, call], [setup, call, call, teardown]):
+        for phases in ([setup, call], [setup, call, call, teardown], [setup, teardown, call]):
             with self.subTest(phases=phases), self.assertRaises(SandboxSetupError):
                 checkout._suite({"pytest": {**report, "phases": phases}}, paths)
         self.assertEqual(
