@@ -12,8 +12,10 @@ As codebases grow, routes, services, and callbacks make it difficult to understa
 | Async PostgreSQL schema, FastAPI health endpoint, and persistent event broker | Implemented |
 | Gemini provider and 768-dimensional embeddings | In progress. Live reasoning, summary, and embedding checks passed with the locally configured models. Test generation remains pending. |
 | Python repository ingestion, graph API, and local symbol search | Implemented |
-| Hybrid graph search, blast-radius analysis, triage, and patch verification | Planned |
-| 3D explorer, UI telemetry, and offline demo playback | Planned |
+| Hybrid graph search and blast-radius analysis | Implemented |
+| Sandbox triage and patch verification | Reviewed showcase workflow and advisory generated tests |
+| 3D explorer and source inspection | Implemented |
+| Full UI telemetry and offline demo playback | Planned |
 
 The [task tracker](task_tracker.md) records acceptance evidence and outstanding work.
 
@@ -97,6 +99,42 @@ Machine-specific evidence is stored under ignored `data/evidence/`.
 On the verified Windows/Ubuntu WSL setup, use the exact invocation in the
 [Phase 0 verification report](backend/test_harness/PHASE0_VERIFICATION.md).
 
+## Run the Phase 4 workflow
+
+Use the prepared Linux Docker image and a migrated PostgreSQL database. Run
+the API on the host that can access that local Docker engine. On the documented
+WSL setup, run the API in Ubuntu. Ingest the bundled showcase, open
+`verify_signature` in the inspector, run the reviewed test, then prepare and
+review the candidate before requesting verification or downloading the diff.
+The showcase path works without a Gemini key.
+
+The API also accepts `{"mode":"generated","import_root":"src"}` on
+`POST /api/v1/nodes/{id}/chaos-runs` for projects with an explicit `src/`
+import root, a pytest baseline under `tests/`, and dependencies in the
+prepared image. For root layouts use `"import_root":"."`. Generated tests
+require configured Gemini access and send redacted, function-scoped context to
+the provider. Their findings are advisory. The prepared image must provide
+Python 3.11 and the reviewed dependency manifest. To prepare an image
+for a reviewed manifest of exact package pins, run the following from the
+Docker host and point `SANDBOX_IMAGE_TAG` and `SANDBOX_DEPENDENCY_MANIFEST`
+at the resulting image tag and the same manifest.
+
+```bash
+python backend/utils/build_sandbox.py --prepare-only --manifest path/to/reviewed.txt --tag codescape-sandbox:reviewed
+```
+
+Queued runs are local background jobs. Poll `GET /api/v1/runs/{id}` or read run
+events at `/api/v1/runs/{id}/stream?after_seq=0`. Events are stored in PostgreSQL
+for replay. If the API stops during execution, start a new run. Verification
+runs both the regression and baseline against a read-only overlay in a fresh
+container. Docker isolation and structured reports provide bounded execution
+evidence. Repository code and tests share the pytest process.
+
+With the prepared image and a **disposable** migrated PostgreSQL database,
+set `CODESCAPE_PHASE2_TEST_DATABASE_URL` and `CODESCAPE_PHASE4_DOCKER_TESTS=1`
+before running `python -m unittest discover -s backend/tests -v` to include
+the live Docker API tests.
+
 ## Start the backend API
 
 Create a local PostgreSQL 16 database and configure `backend/.env` from
@@ -116,6 +154,13 @@ python -m uvicorn backend.main:app --port 8000
 
 Check `GET /api/v1/health`. Start with `python backend/main.py --demo` to verify
 the demo flag. Demo data and playback are scheduled for Phase 7.
+
+**Final demo host.** Ubuntu WSL is the planned host for the final walkthrough.
+Phase 4 live Docker runs already pass there. The Phase 7 offline demo will
+replay recorded results from local PostgreSQL without Docker or a Gemini key.
+Run the full walkthrough on WSL during Phase 7 acceptance. Native Windows
+Docker Desktop bind mounts remain unverified and are only relevant to running
+live sandbox tests from a native Windows backend.
 
 An unset or unavailable Redis uses local wakeups for single-process development.
 PostgreSQL holds the replay history. Run `python -m backend.utils.smoke_test_genai`

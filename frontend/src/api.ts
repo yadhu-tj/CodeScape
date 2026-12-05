@@ -54,6 +54,7 @@ export interface NodeDetail extends SymbolNode {
   callees: Call[];
   unresolved_calls: GraphEdge[];
   checkout_case: boolean;
+  signature_case: boolean;
 }
 
 export interface RepositoryGraph {
@@ -90,6 +91,9 @@ export interface CheckoutPatch {
   verification_report: {
     infrastructure_error?: string;
     verification?: SandboxEvidence;
+    execution?: SandboxEvidence;
+    verification_error?: string;
+    timeout?: string;
   } | null;
 }
 
@@ -97,25 +101,30 @@ export interface CheckoutRun {
   id: number;
   status: string;
   classification: string | null;
-  test_code: string;
+  test_code: string | null;
   report: {
     baseline?: SandboxEvidence;
-    reproductions: SandboxEvidence[];
+    reproductions?: SandboxEvidence[];
     infrastructure_error?: string;
-    validation_error?: string;
+    setup_error?: string;
+    validation_error?: string | { message: string; line: number | null };
     timeout?: string;
-  };
+  } | null;
   patch: CheckoutPatch | null;
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(base + "/api/v1" + path, init);
+  const response = await fetch(apiUrl(path), init);
   if (!response.headers.get("content-type")?.includes("application/json")) {
     throw new Error("CodeScape API is unavailable.");
   }
   const body = await response.json() as { success: boolean; data: T; message: string };
   if (!response.ok || !body.success) throw new Error(body.message || "The request failed.");
   return body.data;
+}
+
+export function apiUrl(path: string) {
+  return base + "/api/v1" + path;
 }
 
 type Resource<T> = { data: T | null; error: string | null; loading: boolean };

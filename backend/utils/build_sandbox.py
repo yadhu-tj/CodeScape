@@ -14,6 +14,8 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
 
 if __package__:
@@ -141,33 +143,71 @@ def pytest_version(docker: str, image: str) -> str:
         subprocess.run([docker, "rm", "--force", name], capture_output=True, timeout=15)
 
 
+def read_reviewed_manifest(path: Path) -> bytes:
+    data = path.read_bytes()
+    packages = [line.split("#", 1)[0].strip() for line in data.decode("utf-8").splitlines()]
+    packages = [line for line in packages if line]
+    if not packages or any(
+        not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*(?:\[[A-Za-z0-9_,.-]+\])?==[A-Za-z0-9][A-Za-z0-9.+!-]*", line)
+        for line in packages
+    ):
+        raise ValueError("The reviewed manifest must contain only exact package-version pins.")
+    return data
+
+
+def build_reviewed_image(docker: str, tag: str, manifest: bytes) -> None:
+    # Only the reviewed Dockerfile and manifest enter the disposable builder.
+    with TemporaryDirectory(prefix="codescape-image-") as directory:
+        context = Path(directory)
+        dockerfile = context / "Dockerfile.sandbox"
+        shutil.copyfile(BACKEND / dockerfile.name, dockerfile)
+        (context / "sandbox-requirements.txt").write_bytes(manifest)
+        run([docker, "build", "--file", str(dockerfile), "--tag", tag, str(context)], timeout=900)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tag", default="codescape-sandbox:latest")
     parser.add_argument("--skip-build", action="store_true", help="Verify an already prepared local image")
+    parser.add_argument("--manifest", type=Path, default=BACKEND / "sandbox-requirements.txt")
+    parser.add_argument("--prepare-only", action="store_true", help="Prepare and inspect an image without showcase tests")
     parser.add_argument("--timeout", type=float, default=30, help="Baseline smoke deadline in seconds (live chaos default remains 8)")
-    parser.add_argument("--evidence", type=Path, default=BACKEND.parent / "data/evidence/phase0-baseline.json")
+    parser.add_argument("--evidence", type=Path)
     args = parser.parse_args(argv)
     if args.timeout <= 0 or args.tag.startswith("-"):
         parser.error("Use a positive timeout and a valid image tag")
+    if args.evidence is None:
+        name = "phase4-image.json" if args.prepare_only else "phase0-baseline.json"
+        args.evidence = BACKEND.parent / "data" / "evidence" / name
     docker = shutil.which("docker")
     evidence = {"timestamp_utc": datetime.now(timezone.utc).isoformat(), "status": "failed", "requested_image": args.tag}
     try:
-        evidence["static_validation"] = validate()
+        if not args.prepare_only:
+            evidence["static_validation"] = validate()
         if docker is None:
             raise RuntimeError("Docker CLI not found. Install/start a Linux-container Docker engine, then rerun this script. No target tests were run on the host.")
         evidence["docker_version"] = run([docker, "version"], timeout=20, capture=True).stdout
-        contract_manifest = json.loads((BACKEND / "test_harness/contracts/verify_signature.v1.json").read_text(encoding="utf-8"))
-        evidence["contract_version"] = contract_manifest["version"]
-        evidence["oracle_sha256"] = contract_manifest["oracle_sha256"]
+        manifest = read_reviewed_manifest(args.manifest)
         if not args.skip_build:
-            run([docker, "build", "--file", str(BACKEND / "Dockerfile.sandbox"), "--tag", args.tag, str(BACKEND)], timeout=900)
+            build_reviewed_image(docker, args.tag, manifest)
         image = json.loads(run([docker, "image", "inspect", args.tag], timeout=20, capture=True).stdout)[0]
         evidence["image_id"] = image["Id"]
         evidence["repo_digests"] = image.get("RepoDigests", [])
-        evidence["dependency_manifest_sha256"] = hashlib.sha256((BACKEND / "sandbox-requirements.txt").read_bytes()).hexdigest()
+        evidence["dependency_manifest_sha256"] = hashlib.sha256(manifest).hexdigest()
+        embedded_hash = run([
+            docker, "run", "--rm", "--pull", "never", "--network", "none", "--read-only", "--cap-drop", "ALL",
+            "--security-opt", "no-new-privileges:true", image["Id"], "sha256sum", "/opt/codescape/sandbox-requirements.txt",
+        ], timeout=20, capture=True).stdout.split()
+        if not embedded_hash or embedded_hash[0] != evidence["dependency_manifest_sha256"]:
+            raise ValueError("The prepared image does not contain the reviewed dependency manifest.")
         evidence["python_version"] = run([docker, "run", "--rm", "--pull", "never", "--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true", image["Id"], "python", "--version"], timeout=20, capture=True).stdout.strip()
         evidence["pytest_version"] = pytest_version(docker, image["Id"])
+        if args.prepare_only:
+            evidence["status"] = "prepared"
+            return 0
+        contract_manifest = json.loads((BACKEND / "test_harness/contracts/verify_signature.v1.json").read_text(encoding="utf-8"))
+        evidence["contract_version"] = contract_manifest["version"]
+        evidence["oracle_sha256"] = contract_manifest["oracle_sha256"]
         original = source_snapshot()
         evidence["baseline"] = baseline(docker, image["Id"], args.timeout)
         evidence["showcase_integration"] = smoke_runtime(docker, image["Id"], args.timeout)
@@ -182,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
         if isinstance(error, subprocess.CalledProcessError):
             evidence["stdout"] = error.stdout
             evidence["stderr"] = error.stderr
-        print(f"Phase 0 sandbox check failed: {error}", file=sys.stderr)
+        print(f"Sandbox preparation or verification failed: {error}", file=sys.stderr)
         return 1
     finally:
         args.evidence.parent.mkdir(parents=True, exist_ok=True)

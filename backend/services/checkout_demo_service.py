@@ -22,7 +22,7 @@ else:
     from models import ChaosRun, Node, Patch, Repo
 
 from .repository_snapshot import RepositoryInputError, acquire_snapshot, snapshot_content_hash
-from .sandbox_service import SandboxSetupError, SandboxTimeout, run_sandbox, sandbox_image
+from .sandbox_service import SandboxSetupError, SandboxTimeout, run_sandbox, sandbox_image, validate_suite as _suite
 
 
 ASSETS = BACKEND_DIR / "test_harness" / "ig1"
@@ -66,49 +66,6 @@ def supports_checkout_case(node: dict, source_sha256: str | None) -> bool:
 
 def _hash(data: bytes) -> str:
     return sha256(data).hexdigest()
-
-
-def _suite(evidence: dict, expected_ids: set[str]) -> tuple[str, dict]:
-    report = evidence.get("pytest")
-    if report is None:
-        raise SandboxSetupError(evidence.get("infrastructure_error", "The pytest report is missing."))
-    collected, phases, errors = (
-        report.get("collected"), report.get("phases"), report.get("collection_errors"),
-    )
-    if not all(isinstance(part, list) for part in (collected, phases, errors)):
-        raise SandboxSetupError("The pytest report has an invalid structure.")
-    if any(not isinstance(node_id, str) for node_id in collected):
-        raise SandboxSetupError("The pytest report has invalid test IDs.")
-    if errors or (not collected and report["exit_code"] == 5):
-        return "setup", {}
-    if set(collected) != expected_ids or len(collected) != len(expected_ids):
-        raise SandboxSetupError("The collected tests differ from the reviewed suite.")
-    by_id = {node_id: {} for node_id in expected_ids}
-    for record in phases:
-        if not isinstance(record, dict):
-            raise SandboxSetupError("A pytest phase record is invalid.")
-        node_id, phase, outcome = record.get("node_id"), record.get("phase"), record.get("outcome")
-        if (not isinstance(node_id, str) or node_id not in by_id
-                or phase not in ("setup", "call", "teardown")
-                or outcome not in ("passed", "failed", "skipped") or phase in by_id[node_id]):
-            raise SandboxSetupError("The pytest phase records do not match the reviewed suite.")
-        by_id[node_id][phase] = record
-    if any("setup" not in test or "teardown" not in test for test in by_id.values()):
-        raise SandboxSetupError("The pytest report is missing lifecycle phases.")
-    if any(test[phase]["outcome"] != "passed"
-           for test in by_id.values() for phase in ("setup", "teardown")):
-        return "setup", {}
-    if any("call" not in test for test in by_id.values()):
-        raise SandboxSetupError("The pytest report is missing executed tests.")
-    calls = {node_id: test["call"] for node_id, test in by_id.items()}
-    outcomes = {call["outcome"] for call in calls.values()}
-    if outcomes == {"passed"} and report["exit_code"] == 0:
-        return "passed", calls
-    if outcomes <= {"passed", "failed"} and "failed" in outcomes and report["exit_code"] == 1:
-        return "failed", calls
-    if "skipped" in outcomes:
-        return "setup", {}
-    raise SandboxSetupError("Pytest phase outcomes do not match the container exit.")
 
 
 def _checkout_failure(outcome: str, calls: dict) -> bool:
