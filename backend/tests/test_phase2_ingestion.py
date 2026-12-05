@@ -15,7 +15,7 @@ from sqlalchemy import delete, func, select, update
 from tree_sitter import Parser
 
 from backend.main import create_app
-from backend.models import Edge, Node, Repo
+from backend.models import Edge, Node, Patch, Repo
 from backend.services import repository_snapshot
 from backend.services.checkout_demo_service import CONTRACT
 from backend.services.python_graph import LANGUAGE, PythonGraph, analyze_snapshot
@@ -656,6 +656,105 @@ class RepositoryAPITests(unittest.TestCase):
         self.assertEqual(verified.status_code, 200, verified.text)
         self.assertEqual(verified.json()["data"]["status"], "verified")
         self.assertEqual(repeated.json(), verified.json())
+
+    @unittest.skipUnless(os.environ.get("CODESCAPE_PHASE4_DOCKER_TESTS"), "Requires the reviewed Docker image.")
+    def test_reviewed_signature_run_drafts_and_verifies_a_read_only_patch(self):
+        repo = self.post_repo()
+        graph = self.client.get(f"/api/v1/repos/{repo['id']}/graph").json()["data"]
+        node = next(node for node in graph["nodes"] if node["qualified_name"] == "services.auth.verify_signature")
+        response = self.client.post(f"/api/v1/nodes/{node['id']}/chaos-runs")
+        self.assertEqual(response.status_code, 202, response.text)
+        run_id = response.json()["data"]["run_id"]
+        run_url = f"/api/v1/runs/{run_id}"
+        run = self.client.get(run_url).json()["data"]
+        self.assertEqual(run["classification"], "CONFIRMED_DEFECT", run["report"])
+        self.assertEqual(run["report"]["confirmation"]["matching_fresh_runs"], 2)
+        containers = {
+            execution["container_name"] for execution in [run["report"]["baseline"], *run["report"]["reproductions"]]
+        }
+        self.assertEqual(len(containers), 3)
+        self.assertIsNone(run["patch"])
+        with self.client.websocket_connect(run_url + "/stream?after_seq=1") as socket:
+            event = socket.receive_json()
+            self.assertEqual(event["seq"], 2)
+            self.assertEqual(event["event"], "container_log")
+        draft = self.client.post(run_url + "/patch", json={"mode": "reviewed"})
+        self.assertEqual(draft.status_code, 201, draft.text)
+        candidate = draft.json()["data"]
+        self.assertEqual(candidate["status"], "proposed")
+        patch_url = f"/api/v1/patches/{candidate['id']}"
+        self.assertEqual(self.client.get(patch_url + "/export").status_code, 409)
+
+        async def replace_diff(diff):
+            async with self.app.state.database.sessions.begin() as db:
+                await db.execute(update(Patch).where(Patch.id == candidate["id"]).values(unified_diff=diff))
+
+        self.client.portal.call(replace_diff, candidate["unified_diff"] + "tampered\n")
+        rejected = self.client.post(patch_url + "/verify").json()["data"]
+        self.assertEqual(rejected["status"], "failed")
+        self.assertIn("diff", rejected["verification_report"]["infrastructure_error"])
+        self.assertEqual(self.client.get(patch_url + "/export").status_code, 409)
+        self.client.portal.call(replace_diff, candidate["unified_diff"])
+        verified = self.client.post(patch_url + "/verify").json()["data"]
+        self.assertEqual(verified["status"], "verified", verified)
+        exported = self.client.get(patch_url + "/export")
+        self.assertEqual(exported.status_code, 200)
+        self.assertIn("attachment", exported.headers["Content-Disposition"])
+        self.assertEqual(exported.text, candidate["unified_diff"])
+        evidence = verified["verification_report"]
+        self.assertTrue(evidence["integrity_ok"])
+        self.assertNotIn(evidence["execution"]["container_name"], containers)
+        self.assertEqual(len(evidence["execution"]["pytest"]["collected"]), 11)
+
+    @unittest.skipUnless(os.environ.get("CODESCAPE_PHASE4_DOCKER_TESTS"), "Requires the reviewed Docker image.")
+    def test_generated_src_layout_reports_advisory_failures(self):
+        root = self.app.state.settings.REPOS_IMPORT_ROOT
+        project = root / "measurements"
+        (project / "src").mkdir(parents=True)
+        (project / "tests").mkdir()
+        (project / "src" / "measure.py").write_text("def scale(value):\n    return value * 2\n")
+        (project / "tests" / "conftest.py").write_text(
+            "import pytest\n\n@pytest.fixture\ndef measurement():\n    return 3\n"
+        )
+        (project / "tests" / "test_measure.py").write_text(
+            "from measure import scale\n\ndef test_scale(measurement):\n    assert scale(measurement) == 6\n"
+        )
+        repo = self.post_repo({"source": str(project), "import_root": "src"})
+        graph = self.client.get(f"/api/v1/repos/{repo['id']}/graph").json()["data"]
+        target = next(node for node in graph["nodes"] if node["qualified_name"] == "measure.scale")
+        endpoint = f"/api/v1/nodes/{target['id']}/chaos-runs"
+        generated = "from measure import scale\n\ndef test_zero():\n    assert scale(0) == 1\n"
+        with patch("backend.services.triage_service.GeminiProvider") as provider:
+            provider.return_value.close = AsyncMock()
+            provider.return_value.generate_chaos_test = AsyncMock(return_value=generated)
+            response = self.client.post(endpoint, json={"mode": "generated", "import_root": "src"})
+        self.assertEqual(response.status_code, 202, response.text)
+        run_url = "/api/v1/runs/" + str(response.json()["data"]["run_id"])
+        run = self.client.get(run_url).json()["data"]
+        self.assertEqual(run["classification"], "BEHAVIORAL_ANOMALY", run["report"])
+        self.assertEqual(run["report"]["import_roots"], ["/workspace/repo/src"])
+        self.assertEqual(run["report"]["baseline_test_ids"], ["repo/tests/test_measure.py::test_scale"])
+        self.assertEqual(self.client.post(run_url + "/patch", json={"mode": "reviewed"}).status_code, 409)
+        with patch("backend.services.triage_service.GeminiProvider") as provider, \
+                patch("backend.services.triage_service.execute") as run_sandbox:
+            provider.return_value.close = AsyncMock()
+            provider.return_value.generate_chaos_test = AsyncMock(return_value="def (")
+            invalid = self.client.post(endpoint, json={"mode": "generated", "import_root": "src"})
+            run_sandbox.assert_not_called()
+        invalid_id = invalid.json()["data"]["run_id"]
+        self.assertEqual(
+            self.client.get(f"/api/v1/runs/{invalid_id}").json()["data"]["classification"], "INVALID_GENERATION",
+        )
+        with patch("backend.services.triage_service.GeminiProvider") as provider:
+            provider.return_value.close = AsyncMock()
+            provider.return_value.generate_chaos_test = AsyncMock(
+                return_value="import unavailable_measurement_module\n\ndef test_zero():\n    assert False\n",
+            )
+            setup = self.client.post(endpoint, json={"mode": "generated", "import_root": "src"})
+        setup_id = setup.json()["data"]["run_id"]
+        self.assertEqual(
+            self.client.get(f"/api/v1/runs/{setup_id}").json()["data"]["classification"], "SETUP_FAILURE",
+        )
 
     def test_no_key_and_invalid_snapshot(self):
         with patch.object(self.app.state.settings, "GEMINI_API_KEY", None):

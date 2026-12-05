@@ -1,21 +1,23 @@
 """Source inspection and static impact analysis for persisted symbols."""
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 if __package__ == "backend.routes":
-    from ..models import Repo
+    from ..models import ChaosRun, Repo
     from ..schemas.common import api_response
     from ..services.blast_radius_service import MAX_BLAST_RADIUS_DEPTH, BlastRadiusTimeout, compute_blast_radius
     from ..services.checkout_demo_service import CheckoutCaseUnavailable, start_checkout_run, supports_checkout_case
     from ..services.graph_context import get_call_context, get_node
+    from ..services.triage_service import ChaosRequest, process_run, supports_signature_case
 else:
-    from models import Repo
+    from models import ChaosRun, Repo
     from schemas.common import api_response
     from services.blast_radius_service import MAX_BLAST_RADIUS_DEPTH, BlastRadiusTimeout, compute_blast_radius
     from services.checkout_demo_service import CheckoutCaseUnavailable, start_checkout_run, supports_checkout_case
     from services.graph_context import get_call_context, get_node
+    from services.triage_service import ChaosRequest, process_run, supports_signature_case
 
 from .dependencies import DatabaseId, session
 
@@ -31,7 +33,8 @@ async def inspect_node(node_id: DatabaseId, request: Request, db: AsyncSession =
     calls = await get_call_context(node_id, node["repo_id"], db)
     source_hash = await db.scalar(select(Repo.source_sha256).where(Repo.id == node["repo_id"]))
     checkout_case = not request.app.state.settings.DEMO_MODE and supports_checkout_case(node, source_hash)
-    return api_response({**node, **calls, "checkout_case": checkout_case})
+    signature_case = not request.app.state.settings.DEMO_MODE and supports_signature_case(node, source_hash)
+    return api_response({**node, **calls, "checkout_case": checkout_case, "signature_case": signature_case})
 
 
 @router.get("/{node_id}/blast-radius")
@@ -51,9 +54,32 @@ async def blast_radius(
 
 
 @router.post("/{node_id}/chaos-runs", status_code=201)
-async def create_checkout_run(node_id: DatabaseId, request: Request, db: AsyncSession = Depends(session)):
+async def create_chaos_run(
+    node_id: DatabaseId, request: Request, background: BackgroundTasks,
+    options: ChaosRequest | None = None, db: AsyncSession = Depends(session),
+):
+    state = request.app.state
+    settings = state.settings
+    node = await get_node(node_id, db)
+    if node is None:
+        raise HTTPException(404, "Node not found")
+    repo = await db.get(Repo, node["repo_id"])
+    signature_case = supports_signature_case(node, repo.source_sha256)
+    if options is not None or signature_case:
+        options = options or ChaosRequest()
+        if settings.DEMO_MODE or node["kind"] not in ("function", "method", "route") or not repo.source_sha256:
+            raise HTTPException(409, "Live runs require an ingested function in live mode.")
+        if options.mode == "reviewed" and (not signature_case or options.import_root != "."):
+            raise HTTPException(409, "The selected source and import root do not match the reviewed contract.")
+        if options.mode == "generated" and (settings.AI_PROVIDER != "gemini" or not settings.GEMINI_API_KEY):
+            raise HTTPException(409, "Generated tests require a configured Gemini provider.")
+        queued = ChaosRun(repo_id=repo.id, node_id=node_id, status="queued")
+        db.add(queued)
+        await db.commit()
+        background.add_task(process_run, queued.id, options, settings, state.database, state.log_stream)
+        return api_response({"id": queued.id, "run_id": queued.id, "status": queued.status}, "Chaos run queued", 202)
     try:
-        run = await start_checkout_run(node_id, db, request.app.state.settings)
+        run = await start_checkout_run(node_id, db, settings)
     except CheckoutCaseUnavailable as error:
         raise HTTPException(409, str(error)) from None
     if run is None:
