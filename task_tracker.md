@@ -118,6 +118,7 @@
 - The reviewed signature case passed four baseline tests, reproduced the documented failures in two separate containers, and passed all 11 selected tests in a fresh verification container. The API rejected a changed candidate diff before running it and verified the original candidate after retry. Logged events replay from PostgreSQL and the exported file matches the reviewed diff.
 - The `src/` fixture verified baseline conftest scope, a generated test that remains advisory, collection failure, and rejection of invalid syntax before Docker. A live Gemini smoke check produced a valid pytest module for a synthetic arithmetic function. The closed-loop check used the reviewed patch candidate.
 - Ubuntu WSL checks verified non-root execution, a loopback-only network, read-only source, writable tmpfs, memory and process ceilings, and watchdog cleanup. A separately built image matched the reviewed dependency manifest. Native Windows Docker Desktop mounts remain unverified. Local image evidence is in `data/evidence/phase4-image.json`.
+- Follow-up regression checks confirmed verified-only patch export and source-span traceback attribution. All 46 backend tests and the frontend production build passed. Ubuntu WSL is the planned demo host, with the full offline walkthrough scheduled for Phase 7.
 
 ## Phase 5 — Frontend Foundation, Decoupled Zustand Store & 3D Scene
 > Owner: **Yadhu** · Dependency: Phase 2 complete (can run in parallel with Phases 3 & 4)
