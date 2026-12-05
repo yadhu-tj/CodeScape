@@ -97,7 +97,8 @@ export function Inspector(props: Props) {
           <SourceEditor node={node} />
         </Suspense>
       </section>
-      {node.checkout_case && <CheckoutReview key={node.id} nodeId={node.id} />}
+      {(node.checkout_case || node.signature_case) &&
+        <CheckoutReview key={node.id} nodeId={node.id} signatureCase={node.signature_case} />}
       <Calls title="Direct callers" calls={node.callers} onSelect={onSelect} />
       <Calls title="Direct callees" calls={node.callees} onSelect={onSelect} />
       {node.unresolved_calls.length > 0 && <section className="inspector-section">
