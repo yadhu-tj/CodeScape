@@ -123,3 +123,15 @@ Last updated: 2026-11-26 (India Standard Time)
   two direct call sites, and returned an AI summary.
 - Verified in the browser that reviewed replay and local fallback show their
   actual search mode and open the matched source.
+
+2026-12-05 | Phase 4 verification recorded
+- Implemented isolated test runs, evidence-based triage, patch review, and
+  verification. The reviewed signature patch passed all 11 tests in a fresh
+  container.
+- Exports require a verified patch. Traceback attribution checks function
+  boundaries so a failure elsewhere in the same file does not blame the
+  selected function.
+- All 46 backend tests and the frontend production build passed. The Docker
+  checks passed in Ubuntu WSL, the planned demo host. Native Windows Docker
+  Desktop bind mounts remain unverified.
+- Pushed the four Phase 4 commits to feat/phase-4-sandbox.
