@@ -98,20 +98,26 @@
 
 | # | Task | Owner | Status | Notes |
 |---|---|---|---|---|
-| 4.1 | `sandbox_service.py` — Implement structured pytest reporting and narrow external-interface fakes | Yadhu | `[ ]` | Use `pytest_collectreport` + `pytest_runtest_makereport`; globally load `codescape_pytest_reporter` via `-p`; set `PYTHONPATH=/workspace/repo:/workspace/test_run`; run both chaos and repo suites into one report; use `-o cache_dir=/tmp/.pytest_cache`; avoid blanket `sys.modules` MagicMock substitution; persist final JSON report. |
-| 4.2 | `sandbox_service.py` — Implement hardened `run_in_sandbox()` with dual-volume mounts | Yadhu | `[ ]` | `--network none`, read-only root, bounded tmpfs with `uid=1000,gid=1000,mode=1777`, resource/file limits, non-root, dropped caps, no-new-privileges, seccomp/AppArmor where available; verify UID 1000 can write `/tmp` and cache. |
-| 4.3 | `sandbox_service.py` — Real-time container log streaming to `LogStreamBroker` + 8.0s async watchdog kill | Yadhu | `[ ]` | |
-| 4.4 | `triage_service.py` — Prompt configured reasoning model to generate boundary/malformed-input `test_chaos.py` | Yadhu | `[ ]` | |
-| 4.5 | `triage_service.py` — Tier 1 pre-execution `ast.parse()` check (`INVALID_GENERATION`) | Yadhu | `[ ]` | Discard syntax errors before touching Docker |
-| 4.6 | `triage_service.py` — Tier 2 pytest collection/import check (`SETUP_FAILURE`) | Yadhu | `[ ]` | |
-| 4.7 | `triage_service.py` — Evidence-based failure classification and candidate source attribution | Yadhu | `[ ]` | Traceback location is evidence, not proof; validate test, call shape, documented input contract, reproducibility and environment before `CONFIRMED_DEFECT`. |
-| 4.8 | `patch_service.py` — Draft complete replacement function via configured reasoning model & validate with `ast.parse()` | Yadhu | `[ ]` | Never ask LLM for raw diff hunks |
-| 4.9 | `patch_service.py` — Line-range splice (`start_line`..`end_line`) + deterministic `difflib.unified_diff()` | Yadhu | `[ ]` | |
-| 4.10 | `patch_service.py` — `verify_patch()` with validated read-only overlay + chaos and regression tests | Yadhu | `[ ]` | Validate symbol/signature/decorators/async form/indentation/source span; compile full module; host checkout remains untouched. |
-| 4.11 | `routes/runs.py` & `routes/patches.py` — Wire chaos run, WS stream, patch draft, verify, and `.patch` export routes | Yadhu | `[ ]` | |
-| 4.12 | Test full defect discovery $\rightarrow$ triage $\rightarrow$ patch $\rightarrow$ container verification on `verify_signature` | Yadhu | `[ ]` | Milestone 4 Verification |
+| 4.1 | `sandbox_service.py` — Implement structured pytest reporting and narrow external-interface fakes | Yadhu | `[x]` | Use `pytest_collectreport` + `pytest_runtest_makereport`; globally load `codescape_pytest_reporter` via `-p`; set `PYTHONPATH=/workspace/repo:/workspace/test_run`; run both chaos and repo suites into one report; use `-o cache_dir=/tmp/.pytest_cache`; avoid blanket `sys.modules` MagicMock substitution; persist final JSON report. |
+| 4.2 | `sandbox_service.py` — Implement hardened `run_in_sandbox()` with dual-volume mounts | Yadhu | `[x]` | `--network none`, read-only root, bounded tmpfs with `uid=1000,gid=1000,mode=1777`, resource/file limits, non-root, dropped caps, no-new-privileges, seccomp/AppArmor where available; verify UID 1000 can write `/tmp` and cache. |
+| 4.3 | `sandbox_service.py` — Real-time container log streaming to `LogStreamBroker` + 8.0s async watchdog kill | Yadhu | `[x]` | |
+| 4.4 | `triage_service.py` — Prompt configured reasoning model to generate boundary/malformed-input `test_chaos.py` | Yadhu | `[x]` | |
+| 4.5 | `triage_service.py` — Tier 1 pre-execution `ast.parse()` check (`INVALID_GENERATION`) | Yadhu | `[x]` | Discard syntax errors before touching Docker |
+| 4.6 | `triage_service.py` — Tier 2 pytest collection/import check (`SETUP_FAILURE`) | Yadhu | `[x]` | |
+| 4.7 | `triage_service.py` — Evidence-based failure classification and candidate source attribution | Yadhu | `[x]` | Traceback location is evidence, not proof; validate test, call shape, documented input contract, reproducibility and environment before `CONFIRMED_DEFECT`. |
+| 4.8 | `patch_service.py` — Draft complete replacement function via configured reasoning model & validate with `ast.parse()` | Yadhu | `[x]` | Never ask LLM for raw diff hunks |
+| 4.9 | `patch_service.py` — Line-range splice (`start_line`..`end_line`) + deterministic `difflib.unified_diff()` | Yadhu | `[x]` | |
+| 4.10 | `patch_service.py` — `verify_patch()` with validated read-only overlay + chaos and regression tests | Yadhu | `[x]` | Validate symbol/signature/decorators/async form/indentation/source span; compile full module; host checkout remains untouched. |
+| 4.11 | `routes/runs.py` & `routes/patches.py` — Wire chaos run, WS stream, patch draft, verify, and `.patch` export routes | Yadhu | `[x]` | |
+| 4.12 | Test full defect discovery $\rightarrow$ triage $\rightarrow$ patch $\rightarrow$ container verification on `verify_signature` | Yadhu | `[x]` | Milestone 4 Verification |
 
 ---
+
+### Phase 4 verification evidence — 2026-12-03
+
+- The reviewed signature case passed four baseline tests, reproduced the documented failures in two separate containers, and passed all 11 selected tests in a fresh verification container. The API rejected a changed candidate diff before running it and verified the original candidate after retry. Logged events replay from PostgreSQL and the exported file matches the reviewed diff.
+- The `src/` fixture verified baseline conftest scope, a generated test that remains advisory, collection failure, and rejection of invalid syntax before Docker. A live Gemini smoke check produced a valid pytest module for a synthetic arithmetic function. The closed-loop check used the reviewed patch candidate.
+- Ubuntu WSL checks verified non-root execution, a loopback-only network, read-only source, writable tmpfs, memory and process ceilings, and watchdog cleanup. A separately built image matched the reviewed dependency manifest. Native Windows Docker Desktop mounts remain unverified. Local image evidence is in `data/evidence/phase4-image.json`.
 
 ## Phase 5 — Frontend Foundation, Decoupled Zustand Store & 3D Scene
 > Owner: **Yadhu** · Dependency: Phase 2 complete (can run in parallel with Phases 3 & 4)
@@ -285,10 +291,10 @@ All original phase rows and task IDs above remain planned. These eight packages 
 | 0.11 | Create `backend/test_harness/contracts/` reviewed fixture for `verify_signature`: source hash/symbol, contract ID/version, documentation reference, valid-input predicate, expected False result and negative controls; fixture code runs only in sandbox. Preserve exactly four passing repository baseline tests. **2026-11-18:** Verified: versioned contract manifest binds exact source and oracle SHA256, documentation, predicate and expected outcomes; two fresh-container runs each give three intended exceptions and four passing controls. Future triage engine is not marked implemented. | P0 | 3–5 h | `[x]` | 0.3, 0.8 |
 | 2.11 | Separate structural ingestion from optional embedding and image preparation. Persist graph with null embeddings when provider is absent; expose labelled lexical search. Record source content hash even for non-git inputs; later verify it before patching. | P0 | 4–8 h | `[x]` Graph persists before opt-in enrichment, and lexical search works with null vectors. Verified reproducible snapshot SHA-256 and migration 0002. Image preparation and patch-time hash checks belong to Phase 4. | 2.1–2.6, 2.8 |
 | 3.10 | Add mixed-kind/self-cycle/mutual-cycle/diamond graph fixtures; both traversal steps and 1-hop joins use same-repo resolved calls only. Toggle changes unresolved detail list only; impacted set/minimum depths/counts are identical. Count includes target; document unknown incoming-call limitation. | P0 | 3–6 h | `[x]` PostgreSQL checks cover traversal, inspector and search call joins. | 3.2, 3.4–3.6 |
-| 4.13 | Define supported Python/pytest/Linux compatibility and explicit import roots; prove root and src-layout collection. Run selected baseline alone first. Prepare pinned reviewed dependencies in a restricted disposable builder, never target hooks on host; retain manifest hash, image digest, Python/import/test metadata and native-host Docker mount evidence. Missing/empty/wholly-skipped/failing baseline prevents verified status. | P0 | 6–12 h | `[ ]` | 0.9–0.10, 2.10, 2.11 |
-| 4.14 | Own hooks once in global reporter, narrow fakes in conftest and explicit global shared-fixture plugin when needed. Test collection/setup/call/teardown reporting and fixture scope across both test locations. Reject duplicate, missing, malformed, partial, zero-test and teardown-error reports. | P0 | 4–8 h | `[ ]` | 4.1, 4.2 |
-| 4.15 | Implement confirmation gates against 0.11: valid invocation/assertion/input, clean baseline, two fresh-container reproductions, setup/fake controls and evidence provenance. Advisory-only general-repository assertions remain low-confidence/anomaly; test that absent fixtures and annotations alone cannot unlock confirmation or drafting. Infrastructure failure uses failed status/null classification/error evidence; timeout remains TIMEOUT. | P0 | 6–12 h | `[ ]` | 0.11, 4.7, 4.13–4.14 |
-| 4.16 | Retain pre/post test/reporter/contract hashes, expected test IDs/counts, source/image identity, host exit/timeout/log evidence and immutable-host check. Verify only executed passing chaos plus non-empty passing baseline with complete reports and no teardown/integrity error; reject skip-only/tampering/infrastructure controls and document limits of shared-process evidence. | P0 | 4–8 h | `[ ]` | 4.10, 4.13–4.15 |
+| 4.13 | Define supported Python/pytest/Linux compatibility and explicit import roots; prove root and src-layout collection. Run selected baseline alone first. Prepare pinned reviewed dependencies in a restricted disposable builder, never target hooks on host; retain manifest hash, image digest, Python/import/test metadata and native-host Docker mount evidence. Missing/empty/wholly-skipped/failing baseline prevents verified status. | P0 | 6–12 h | `[~]` | 0.9–0.10, 2.10, 2.11 |
+| 4.14 | Own hooks once in global reporter, narrow fakes in conftest and explicit global shared-fixture plugin when needed. Test collection/setup/call/teardown reporting and fixture scope across both test locations. Reject duplicate, missing, malformed, partial, zero-test and teardown-error reports. | P0 | 4–8 h | `[x]` | 4.1, 4.2 |
+| 4.15 | Implement confirmation gates against 0.11: valid invocation/assertion/input, clean baseline, two fresh-container reproductions, setup/fake controls and evidence provenance. Advisory-only general-repository assertions remain low-confidence/anomaly; test that absent fixtures and annotations alone cannot unlock confirmation or drafting. Infrastructure failure uses failed status/null classification/error evidence; timeout remains TIMEOUT. | P0 | 6–12 h | `[x]` | 0.11, 4.7, 4.13–4.14 |
+| 4.16 | Retain pre/post test/reporter/contract hashes, expected test IDs/counts, source/image identity, host exit/timeout/log evidence and immutable-host check. Verify only executed passing chaos plus non-empty passing baseline with complete reports and no teardown/integrity error; reject skip-only/tampering/infrastructure controls and document limits of shared-process evidence. | P0 | 4–8 h | `[x]` | 4.10, 4.13–4.15 |
 | 5.10 | Implement display-only unresolved stubs without null link targets/sentinel nodes, tooltip/source selection and visibility toggle independent of counts. Record geometry sharing versus draw-call behavior; add controlled camera-equals-target check separately from repeated normal search. Benchmark navigation tasks as well as frame times. | P1 | 3–6 h | `[ ]` | 5.5, 5.7–5.8 |
 
 The provider/privacy acceptance checks also document aggregate embedding egress: initial hosted embeddings process every included symbol chunk, potentially disclosing much of the source despite request scoping and redaction. Preserve this explanation in setup/docs; do not claim archive-free ingestion means no aggregate source disclosure.
@@ -369,12 +375,12 @@ Eight of the nine selected sites matched. The call at `tests/test_legacy.py:18` 
 | Phase 1 (Backend Foundation & DB Schema) | Yadhu | 14 | 13 | `[~]` In progress; supplementary 1.15 complete |
 | Phase 2 (Engine 1: Two-Pass Ingestion) | Yadhu | 9 | 9 | `[x]` Complete |
 | Phase 3 (Engine 2 & 3: Graph-RAG & Blast Radius) | Yadhu | 8 | 8 | `[x]` Done |
-| Phase 4 (Engine 4 & 5: Chaos Sandbox & Patch Loop) | Yadhu | 12 | 0 | `[ ]` Not Started |
+| Phase 4 (Engine 4 & 5: Chaos Sandbox & Patch Loop) | Yadhu | 12 | 12 | `[x]` Core complete on WSL. Native Windows verification remains in 4.13. |
 | Phase 5 (Frontend 3D Canvas & Zustand Store) | Yadhu | 9 | 0 | `[ ]` Not Started |
 | Phase 6 (HUD Panels, WS Telemetry & Monaco Diff) | Yadhu | 8 | 0 | `[ ]` Not Started |
 | Phase 7 (`--demo` Mode, Metrics & E2E Testing) | Yadhu | 11 | 0 | `[ ]` Not Started |
-| **Original Parent Work Packages (including pre-coding)** | **Yadhu** | **88** | **45** | `[~]` In Progress |
+| **Original Parent Work Packages (including pre-coding)** | **Yadhu** | **88** | **57** | `[~]` In Progress |
 | Original supplementary packages | Yadhu | 5 | 3 | `[~]` In Progress (1.15, 2.10 and 3.9 complete) |
-| Consistency-revision supplementary packages | Yadhu | 8 | 3 | `[~]` In Progress (0.11, 2.11 and 3.10 complete) |
-| **Original packages including supplements and pre-coding** | **Yadhu** | **101** | **51** | `[~]` In Progress |
+| Consistency-revision supplementary packages | Yadhu | 8 | 6 | `[~]` In Progress (0.11, 2.11, 3.10 and 4.14–4.16 complete) |
+| **Original packages including supplements and pre-coding** | **Yadhu** | **101** | **66** | `[~]` In Progress |
 | Phase 8 (Optional Extensions) | Yadhu | 2 | 0 | `[ ]` Optional |
