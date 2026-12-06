@@ -14,7 +14,7 @@ As codebases grow, routes, services, and callbacks make it difficult to understa
 | Python repository ingestion, graph API, and local symbol search | Implemented |
 | Hybrid graph search and blast-radius analysis | Implemented |
 | Sandbox triage and patch verification | Reviewed showcase workflow and advisory generated tests |
-| 3D explorer and source inspection | Implemented |
+| 3D explorer and source inspection | Implemented with a cached graph, confidence styling, and symbol camera navigation |
 | Full UI telemetry and offline demo playback | Planned |
 
 The [task tracker](task_tracker.md) records acceptance evidence and outstanding work.
@@ -65,7 +65,7 @@ The five engines describe the intended v1 design. The development status table t
 | Event delivery | Redis pub/sub or single-process in-memory wakeups, backed by PostgreSQL replay |
 | Static analysis | Tree-sitter Python for repository ingestion |
 | Sandbox | Docker and pytest for the showcase, with the general testing engine planned |
-| Frontend | React, TypeScript, Three.js, and Monaco, planned |
+| Frontend | React, TypeScript, Three.js, Monaco, Zustand for HUD state, and Dexie for IndexedDB graph snapshots |
 
 The database baseline defines `repos`, `nodes`, `edges`, `chaos_runs`, `patches`, and `run_events`. Node embeddings use `vector(768)` with an HNSW cosine index. Run events have per-run sequence numbers for ordered replay.
 
@@ -234,6 +234,16 @@ Start the backend with a migrated PostgreSQL database. From `frontend/`, run
 `npm ci` and `npm run dev` with Node.js 20.19+ on the 20.x line, or 22.12 and later. Open the local URL
 printed by Vite and choose **Load payflow-core**. The file rail and 3D graph
 both open the same read-only source inspector.
+
+The browser restores the last loaded graph from IndexedDB while the API checks
+for updates. Use **Unresolved calls** in the graph legend to toggle dashed call
+sites. Hover over a stub to see its expression and line, and select it to open
+the corresponding source line. The **Calls** inspector view provides keyboard
+access to the same unresolved source locations.
+
+Run `npm run test:phase5` from `frontend/` with Node.js 22.18 or later for
+the camera, geometry, confidence rendering, and log batching regressions.
+Run `npm run build` to type-check and build the production application.
 
 Choose `verify_signature` and select **Trace blast radius** to see the two-hop
 path to `/api/v1/stripe`. Application impact and test callers appear in separate

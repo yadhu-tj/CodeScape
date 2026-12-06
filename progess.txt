@@ -135,3 +135,14 @@ Last updated: 2026-11-26 (India Standard Time)
   checks passed in Ubuntu WSL, the planned demo host. Native Windows Docker
   Desktop bind mounts remain unverified.
 - Pushed the four Phase 4 commits to feat/phase-4-sandbox.
+
+2026-12-05 | Phase 5 frontend foundation verified
+- Extended the 3D explorer with separate Zustand HUD state, a 100 ms log
+  buffer, and IndexedDB graph restore and revalidation.
+- Added complexity-scaled shared geometry, confidence styling, selectable
+  unresolved calls, interruptible camera flights, and blast-radius effects.
+- The production build, four frontend tests, and 24 backend tests in the
+  disposable PostgreSQL environment passed. Chrome verified the graph, source navigation, review-state
+  transitions on fixture responses, and cached reload.
+- Local SwiftShader frame times, navigation timings, and draw counts are in
+  data/evidence/phase5-browser.json.
