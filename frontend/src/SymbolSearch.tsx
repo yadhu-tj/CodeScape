@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { api } from "./api";
-import type { GraphSearch, SearchMode } from "./api";
+import type { GraphSearch, SearchMode } from "./types/codescape";
 
 const modes: Record<SearchMode, string> = {
   lexical_fallback: "Local text",
@@ -35,8 +35,7 @@ export function SymbolSearch({ repoId, onResult, onSelect }: {
     try {
       const data = await api<GraphSearch>(`/repos/${repoId}/search`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query, mode: mode || undefined }),
+        data: { query, mode: mode || undefined },
         signal: controller.signal,
       });
       if (!controller.signal.aborted) {
@@ -73,7 +72,7 @@ export function SymbolSearch({ repoId, onResult, onSelect }: {
         <p className="muted">{result.explanation}</p>
         {result.anchor_node ? <ul className="symbol-list">
           {[result.anchor_node, ...result.secondary_matches].map((node, index) => <li key={node.id}>
-            <button onClick={() => onSelect(node.id)}>
+            <button title={node.qualified_name} onClick={() => onSelect(node.id)}>
               <span>{node.qualified_name}</span>{index === 0 && <small>Anchor</small>}
             </button>
           </li>)}

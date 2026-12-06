@@ -125,15 +125,21 @@
 
 | # | Task | Owner | Status | Notes |
 |---|---|---|---|---|
-| 5.1 | Initialize Vite + React 18 + TypeScript + Tailwind CSS + Lucide icons | Yadhu | `[ ]` | Install `react-force-graph-3d`, `three`, `zustand`, `@monaco-editor/react`, `dexie`, `axios` |
-| 5.2 | `src/types/codescape.ts` — Shared TypeScript interfaces for nodes, edges, visual states, reports, patches | Yadhu | `[ ]` | |
-| 5.3 | `src/store/useHudStore.ts` — Decoupled Zustand store with 100ms throttled log buffer & `canvasControllerRef` | Yadhu | `[ ]` | Prevents WebSocket logs from re-rendering `<ForceGraph3D />` |
-| 5.4 | `src/cache/graphCache.ts` — Dexie.js IndexedDB snapshot persistence for instant reload | Yadhu | `[ ]` | |
-| 5.5 | `src/components/Canvas/ForceGraphScene.tsx` — Shared `SphereGeometry(1, 16, 16)` with GPU scale $R \propto \sqrt[3]{M}$ | Yadhu | `[ ]` | Saves geometry allocation/buffer memory; separate meshes still generally incur separate draw calls. Evaluate instancing/batching only if needed; benchmark actual frame time for a documented graph size/device rather than guaranteeing 60 FPS. |
-| 5.6 | `ForceGraphScene.tsx` — Visual state materials (`IDLE`, `FOCUSED`, `ANALYZING`, `TESTING`, `CONFIRMED_DEFECT`, `VERIFIED_FIX`) | Yadhu | `[ ]` | Mutate Three.js materials directly via imperative refs |
-| 5.7 | `ForceGraphScene.tsx` — Edge confidence rendering (solid `confirmed`, translucent `probable`, dashed `unresolved`) | Yadhu | `[ ]` | Resolved calls are links; unresolved calls are source-attached display stubs with expression/line tooltips, no synthetic database nodes and no null graph-library targets. |
-| 5.8 | `ForceGraphScene.tsx` — Camera flight (`flyToNode`) with mandatory $\lVert C - N \rVert < 10^{-4}$ degenerate-case guard | Yadhu | `[ ]` | Fallback to $\vec{u} = (0, 0, 1)$ to prevent `NaN` WebGL crash |
-| 5.9 | `src/components/Canvas/ParticleEngine.ts` — Crimson shockwave rings & backward blast-radius edge particles | Yadhu | `[ ]` | |
+| 5.1 | Initialize Vite + React 18 + TypeScript + Tailwind CSS + Lucide icons | Yadhu | `[x]` | Extended the existing workspace and installed the planned dependencies. |
+| 5.2 | `src/types/codescape.ts` — Shared TypeScript interfaces for nodes, edges, visual states, reports, patches | Yadhu | `[x]` | Shared by the API consumers, HUD and canvas. |
+| 5.3 | `src/store/useHudStore.ts` — Decoupled Zustand store with 100ms throttled log buffer & `canvasControllerRef` | Yadhu | `[x]` | Canvas updates through an imperative controller and ignores log-only store updates. |
+| 5.4 | `src/cache/graphCache.ts` — Dexie.js IndexedDB snapshot persistence for instant reload | Yadhu | `[x]` | Last graph loads while the API revalidates it. An unchanged response preserves the layout. |
+| 5.5 | `src/components/Canvas/ForceGraphScene.tsx` — Shared `SphereGeometry(1, 16, 16)` with GPU scale $R \propto \sqrt[3]{M}$ | Yadhu | `[x]` | Tests check geometry identity and scaling. Frame times and draw calls are recorded below. |
+| 5.6 | `ForceGraphScene.tsx` — Visual state materials (`IDLE`, `FOCUSED`, `ANALYZING`, `TESTING`, `CONFIRMED_DEFECT`, `VERIFIED_FIX`) | Yadhu | `[x]` | The canvas mutates Three.js materials as inspector and review state changes. |
+| 5.7 | `ForceGraphScene.tsx` — Edge confidence rendering (solid `confirmed`, translucent `probable`, dashed `unresolved`) | Yadhu | `[x]` | Unresolved stubs are display objects attached to the source symbol. Hover reveals the expression and line. |
+| 5.8 | `ForceGraphScene.tsx` — Camera flight (`flyToNode`) with mandatory $\lVert C - N \rVert < 10^{-4}$ degenerate-case guard | Yadhu | `[x]` | Tests cover an exact camera-target match and positions within epsilon. |
+| 5.9 | `src/components/Canvas/ParticleEngine.ts` — Crimson shockwave rings & backward blast-radius edge particles | Yadhu | `[x]` | Backward particles run from callees to callers. Motion effects honor the browser's reduced-motion preference. |
+
+### Phase 5 verification evidence — 2026-12-05
+
+- The production build and all four frontend regressions passed. The Phase 2 suite passed 24 tests on a fresh PostgreSQL 16 database with pgvector. Three tests were skipped, covering the Windows symlink and live Docker cases.
+- Chrome verified graph loading, unresolved stub hover and source selection, repeated camera flights, search, and blast-radius display. Fixture responses exercised the reviewed run and patch states. A reload restored the IndexedDB snapshot while the API response was delayed and retained the canvas after revalidation. The graph also loaded from the cache during an API failure.
+- The local benchmark used Chrome 158 with SwiftShader on Windows, a Ryzen 5 5600H, a 1440 × 900 viewport, and a synthetic 74-node, 150-edge graph. It sampled 100 frames per condition, without live telemetry. With unresolved stubs visible, the median was 48.6 ms, p95 was 55.6 ms, and the sample averaged 212 draw calls per frame. Hiding stubs lowered the mean to 140 draw calls and the median to 41.8 ms. The software-rendered sample was below the 60 FPS target. The Phase 7 benchmark covers live WebSocket telemetry. Local timings and navigation checks are in `data/evidence/phase5-browser.json`.
 
 ---
 
@@ -296,7 +302,7 @@ All original phase rows and task IDs above remain planned. These eight packages 
 | 4.14 | Own hooks once in global reporter, narrow fakes in conftest and explicit global shared-fixture plugin when needed. Test collection/setup/call/teardown reporting and fixture scope across both test locations. Reject duplicate, missing, malformed, partial, zero-test and teardown-error reports. | P0 | 4–8 h | `[x]` | 4.1, 4.2 |
 | 4.15 | Implement confirmation gates against 0.11: valid invocation/assertion/input, clean baseline, two fresh-container reproductions, setup/fake controls and evidence provenance. Advisory-only general-repository assertions remain low-confidence/anomaly; test that absent fixtures and annotations alone cannot unlock confirmation or drafting. Infrastructure failure uses failed status/null classification/error evidence; timeout remains TIMEOUT. | P0 | 6–12 h | `[x]` | 0.11, 4.7, 4.13–4.14 |
 | 4.16 | Retain pre/post test/reporter/contract hashes, expected test IDs/counts, source/image identity, host exit/timeout/log evidence and immutable-host check. Verify only executed passing chaos plus non-empty passing baseline with complete reports and no teardown/integrity error; reject skip-only/tampering/infrastructure controls and document limits of shared-process evidence. | P0 | 4–8 h | `[x]` | 4.10, 4.13–4.15 |
-| 5.10 | Implement display-only unresolved stubs without null link targets/sentinel nodes, tooltip/source selection and visibility toggle independent of counts. Record geometry sharing versus draw-call behavior; add controlled camera-equals-target check separately from repeated normal search. Benchmark navigation tasks as well as frame times. | P1 | 3–6 h | `[ ]` | 5.5, 5.7–5.8 |
+| 5.10 | Implement display-only unresolved stubs without null link targets/sentinel nodes, tooltip/source selection and visibility toggle independent of counts. Record geometry sharing versus draw-call behavior; add controlled camera-equals-target check separately from repeated normal search. Benchmark navigation tasks as well as frame times. | P1 | 3–6 h | `[x]` | 5.5, 5.7–5.8 |
 
 The provider/privacy acceptance checks also document aggregate embedding egress: initial hosted embeddings process every included symbol chunk, potentially disclosing much of the source despite request scoping and redaction. Preserve this explanation in setup/docs; do not claim archive-free ingestion means no aggregate source disclosure.
 
@@ -377,11 +383,11 @@ Eight of the nine selected sites matched. The call at `tests/test_legacy.py:18` 
 | Phase 2 (Engine 1: Two-Pass Ingestion) | Yadhu | 9 | 9 | `[x]` Complete |
 | Phase 3 (Engine 2 & 3: Graph-RAG & Blast Radius) | Yadhu | 8 | 8 | `[x]` Done |
 | Phase 4 (Engine 4 & 5: Chaos Sandbox & Patch Loop) | Yadhu | 12 | 12 | `[x]` Core complete on WSL. Native Windows verification remains in 4.13. |
-| Phase 5 (Frontend 3D Canvas & Zustand Store) | Yadhu | 9 | 0 | `[ ]` Not Started |
+| Phase 5 (Frontend 3D Canvas & Zustand Store) | Yadhu | 9 | 9 | `[x]` Done |
 | Phase 6 (HUD Panels, WS Telemetry & Monaco Diff) | Yadhu | 8 | 0 | `[ ]` Not Started |
 | Phase 7 (`--demo` Mode, Metrics & E2E Testing) | Yadhu | 11 | 0 | `[ ]` Not Started |
-| **Original Parent Work Packages (including pre-coding)** | **Yadhu** | **88** | **57** | `[~]` In Progress |
+| **Original Parent Work Packages (including pre-coding)** | **Yadhu** | **88** | **66** | `[~]` In Progress |
 | Original supplementary packages | Yadhu | 5 | 3 | `[~]` In Progress (1.15, 2.10 and 3.9 complete) |
-| Consistency-revision supplementary packages | Yadhu | 8 | 6 | `[~]` In Progress (0.11, 2.11, 3.10 and 4.14–4.16 complete) |
-| **Original packages including supplements and pre-coding** | **Yadhu** | **101** | **66** | `[~]` In Progress |
+| Consistency-revision supplementary packages | Yadhu | 8 | 7 | `[~]` In Progress (0.11, 2.11, 3.10, 4.14–4.16 and 5.10 complete) |
+| **Original packages including supplements and pre-coding** | **Yadhu** | **101** | **76** | `[~]` In Progress |
 | Phase 8 (Optional Extensions) | Yadhu | 2 | 0 | `[ ]` Optional |

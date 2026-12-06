@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { api, apiUrl } from "./api";
-import type { CheckoutPatch, CheckoutRun, SandboxEvidence } from "./api";
+import { useHudStore, type HudStore } from "./store/useHudStore";
+import type { PatchProposal, ChaosRunReport, SandboxEvidence } from "./types/codescape";
 
 function Evidence({ title, evidence }: { title: string; evidence: SandboxEvidence }) {
   const calls = evidence.pytest?.phases.filter(({ phase }) => phase === "call") ?? [];
@@ -16,69 +17,79 @@ function Evidence({ title, evidence }: { title: string; evidence: SandboxEvidenc
   </details>;
 }
 
-export function CheckoutReview({ nodeId, signatureCase }: { nodeId: number; signatureCase: boolean }) {
-  const [run, setRun] = useState<CheckoutRun | null>(null);
+export function CheckoutReview({ store, nodeId, signatureCase }: {
+  store: HudStore; nodeId: number; signatureCase: boolean;
+}) {
+  const run = useHudStore(store, (state) => state.run);
+  const patch = useHudStore(store, (state) => state.patch);
   const [operation, setOperation] = useState<"running" | "drafting" | "verifying" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const activeRun = useRef<AbortController | null>(null);
   useEffect(() => () => activeRun.current?.abort(), []);
-  const patch = run?.patch;
   const validation = run?.report?.validation_error;
   const detail = run?.report?.infrastructure_error ?? run?.report?.setup_error ?? run?.report?.timeout ??
     (typeof validation === "string" ? validation : validation?.message);
   const verification = patch?.verification_report?.execution ?? patch?.verification_report?.verification;
+  const isCurrent = (signal: AbortSignal) => !signal.aborted && store.getState().selectedId === nodeId;
 
   async function runCheckout() {
     setError(null);
-    setRun(null);
+    store.clearRun();
     setOperation("running");
     const controller = new AbortController();
     activeRun.current = controller;
     const { signal } = controller;
     try {
-      let result: CheckoutRun | Pick<CheckoutRun, "id" | "status"> =
+      let result: ChaosRunReport | Pick<ChaosRunReport, "id" | "status"> =
         await api(`/nodes/${nodeId}/chaos-runs`, { method: "POST", signal });
       const deadline = Date.now() + 60_000;
-      while (!signal.aborted && ["queued", "running"].includes(result.status)) {
+      while (isCurrent(signal) && ["queued", "running"].includes(result.status)) {
         if (Date.now() >= deadline) throw new Error(`Run #${result.id} is still pending.`);
         await new Promise((resolve) => setTimeout(resolve, 500));
-        result = await api<CheckoutRun>(`/runs/${result.id}`, { signal });
+        result = await api<ChaosRunReport>(`/runs/${result.id}`, { signal });
       }
-      if (!signal.aborted && "report" in result) setRun(result);
+      if (isCurrent(signal) && "report" in result) store.setState({ run: result, patch: result.patch });
     } catch (error) {
-      if (!signal.aborted) setError(error instanceof Error ? error.message : "The reviewed test failed to start.");
+      if (isCurrent(signal)) setError(error instanceof Error ? error.message : "The reviewed test failed to start.");
     } finally {
-      if (!signal.aborted) setOperation(null);
+      if (isCurrent(signal)) {
+        store.setState({ testing: false });
+        setOperation(null);
+      }
     }
   }
 
   async function draftReviewedPatch(runId: number) {
     setError(null);
     setOperation("drafting");
+    const controller = new AbortController();
+    activeRun.current = controller;
+    const { signal } = controller;
     try {
-      const candidate = await api<CheckoutPatch>(`/runs/${runId}/patch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "reviewed" }),
+      const candidate = await api<PatchProposal>(`/runs/${runId}/patch`, {
+        method: "POST", data: { mode: "reviewed" }, signal,
       });
-      setRun((current) => current ? { ...current, patch: candidate } : current);
+      if (isCurrent(signal)) store.setState({ patch: candidate });
     } catch (error) {
-      setError(error instanceof Error ? error.message : "The patch draft is unavailable.");
+      if (isCurrent(signal)) setError(error instanceof Error ? error.message : "The patch draft is unavailable.");
     } finally {
-      setOperation(null);
+      if (isCurrent(signal)) setOperation(null);
     }
   }
 
-  async function verifyPatch(candidate: CheckoutPatch) {
+  async function verifyPatch(candidate: PatchProposal) {
     setError(null);
     setOperation("verifying");
+    const controller = new AbortController();
+    activeRun.current = controller;
+    const { signal } = controller;
     try {
-      const verified = await api<CheckoutPatch>(`/patches/${candidate.id}/verify`, { method: "POST" });
-      setRun((current) => current ? { ...current, patch: verified } : current);
+      const verified = await api<PatchProposal>(`/patches/${candidate.id}/verify`, { method: "POST", signal });
+      if (isCurrent(signal)) store.setState({ patch: verified });
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Verification failed to start.");
+      if (isCurrent(signal)) setError(error instanceof Error ? error.message : "Verification failed to start.");
     } finally {
-      setOperation(null);
+      if (isCurrent(signal)) setOperation(null);
     }
   }
 
