@@ -5,15 +5,22 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "test:phase5": "node --test tests/phase5.test.mjs"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "axios": "^1.22.0",
+    "dexie": "^4.4.7",
+    "lucide-react": "^1.88.0",
     "monaco-editor": "^0.52.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-force-graph-3d": "^1.29.3",
-    "three": "^0.183.0"
+    "tailwindcss": "^4.3.5",
+    "three": "^0.183.0",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",
