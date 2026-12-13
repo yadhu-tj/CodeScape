@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 if __package__ == "backend.routes":
     from ..models import ChaosRun, Repo
     from ..schemas.common import api_response
+    from ..services.demo import recording
     from ..services.blast_radius_service import MAX_BLAST_RADIUS_DEPTH, BlastRadiusTimeout, compute_blast_radius
     from ..services.checkout_demo_service import CheckoutCaseUnavailable, start_checkout_run, supports_checkout_case
     from ..services.graph_context import get_call_context, get_node
@@ -14,6 +15,7 @@ if __package__ == "backend.routes":
 else:
     from models import ChaosRun, Repo
     from schemas.common import api_response
+    from services.demo import recording
     from services.blast_radius_service import MAX_BLAST_RADIUS_DEPTH, BlastRadiusTimeout, compute_blast_radius
     from services.checkout_demo_service import CheckoutCaseUnavailable, start_checkout_run, supports_checkout_case
     from services.graph_context import get_call_context, get_node
@@ -33,11 +35,13 @@ async def inspect_node(node_id: DatabaseId, request: Request, db: AsyncSession =
     calls = await get_call_context(node_id, node["repo_id"], db)
     source_hash = await db.scalar(select(Repo.source_sha256).where(Repo.id == node["repo_id"]))
     checkout_case = not request.app.state.settings.DEMO_MODE and supports_checkout_case(node, source_hash)
-    signature_case = not request.app.state.settings.DEMO_MODE and supports_signature_case(node, source_hash)
+    replay = request.app.state.settings.DEMO_MODE and await db.scalar(
+        recording().where(ChaosRun.node_id == node_id)) is not None
+    signature_case = (replay or not request.app.state.settings.DEMO_MODE) and supports_signature_case(node, source_hash)
     baseline = None if request.app.state.settings.DEMO_MODE else reviewed_baseline(node, source_hash)
     return api_response({
         **node, **calls, "checkout_case": checkout_case, "signature_case": signature_case,
-        "reviewed_baseline": baseline,
+        "reviewed_baseline": baseline, "replay": replay,
     })
 
 
@@ -69,6 +73,12 @@ async def create_chaos_run(
         raise HTTPException(404, "Node not found")
     repo = await db.get(Repo, node["repo_id"])
     signature_case = supports_signature_case(node, repo.source_sha256)
+    if settings.DEMO_MODE:
+        run = await db.scalar(recording().where(ChaosRun.node_id == node_id))
+        if not run or not signature_case or (options and (options.mode != "reviewed" or options.import_root != ".")):
+            raise HTTPException(409, "Only the recorded signature regression is available in demo mode.")
+        return api_response({"id": run.id, "run_id": run.id, "status": "queued", "replay": True},
+                            "Opening recorded run", 202)
     baseline = reviewed_baseline(node, repo.source_sha256)
     if options is None and baseline:
         options = ChaosRequest(mode="reviewed_baseline")

@@ -1,5 +1,5 @@
 CodeScape progress log
-Last updated: 2026-11-26 (India Standard Time)
+Last updated: 2026-12-13 (India Standard Time)
 
 2026-11-18 | Design and planning
 - Reviewed the five project documents and aligned the design, implementation
@@ -146,3 +146,33 @@ Last updated: 2026-11-26 (India Standard Time)
   transitions on fixture responses, and cached reload.
 - Local SwiftShader frame times, navigation timings, and draw counts are in
   data/evidence/phase5-browser.json.
+
+2026-12-13 | Phase 6 verification recorded
+- Verified the reviewed payflow-core workflow in the browser with Ubuntu WSL
+  and Docker. All 11 sandbox verification tests passed, and the exported patch
+  matched the reviewed Monaco diff.
+- Added a Tests section for callable symbols. Four additional symbol selections
+  returned PASSED using the checked-in baseline tests.
+- Verified that the terminal displays the original run's final result after
+  two temporary status failures. Both Phase 6 frontend tests and the production
+  build passed.
+- Phase 6 work is on feat/phase-6-hud.
+
+2026-12-13 | Phase 7 verified on Ubuntu WSL
+- Added the transactional payflow-core seeder, recorded logs, Monaco patch
+  review, historical verification and an offline evaluation harness.
+- All 49 backend tests passed with PostgreSQL and Docker, including the
+  isolation probe, reseeding and generated-test negative controls.
+- Six frontend regressions and the production build passed. Chrome verified
+  live and recorded workflows, including matching patch exports. The offline
+  CLI walkthrough passed with Docker stopped and provider access disabled.
+- See PHASE7.md for measured results, limitations and reproduction steps.
+
+2026-12-13 | Phase 7 audit and handoff
+- Pushed the offline demo, HUD, tests and documentation to feat/phase-7-demo
+  in four commits (84f0c92 through 28c10d1). PR and merge are left to Yadhu.
+- Manual browser checks passed for recorded playback and live repair.
+  The audit also showed that reseeding can leave graph edges missing and
+  incomplete replay logs can cause repeated reconnects.
+- PHASE7_AUDIT.md records the findings. Phase 7.1 remains open in
+  task_tracker.md, starting with graph recovery and replay integrity.

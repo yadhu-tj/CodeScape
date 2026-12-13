@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 if __package__ == "backend.routes":
     from ..models import Edge, Node, Repo
     from ..schemas.common import api_response
+    from ..services.demo import recording
     from ..services.graph_context import EDGE_FIELDS, NODE_FIELDS
     from ..services.graph_rag_service import SearchMode, hybrid_graph_search
     from ..services.ingestion_service import ingest_repository
@@ -17,6 +18,7 @@ if __package__ == "backend.routes":
 else:
     from models import Edge, Node, Repo
     from schemas.common import api_response
+    from services.demo import recording
     from services.graph_context import EDGE_FIELDS, NODE_FIELDS
     from services.graph_rag_service import SearchMode, hybrid_graph_search
     from services.ingestion_service import ingest_repository
@@ -56,6 +58,13 @@ async def _repo(db: AsyncSession, repo_id: int) -> dict:
 async def create_repo(request: Request, payload: IngestionRequest | None = None,
                       db: AsyncSession = Depends(session)):
     payload = payload or IngestionRequest()
+    if request.app.state.settings.DEMO_MODE:
+        if payload.source or payload.embed or payload.import_root != ".":
+            raise HTTPException(409, "Demo mode only opens the recorded showcase.")
+        run = await db.scalar(recording())
+        if run is None:
+            raise HTTPException(409, "Run python -m backend.utils.seed_demo before opening the demo.")
+        return api_response(await _repo(db, run.repo_id), "Opened recorded showcase")
     try:
         repo = await ingest_repository(
             payload.source, db, settings=request.app.state.settings, embed=payload.embed,
@@ -68,7 +77,10 @@ async def create_repo(request: Request, payload: IngestionRequest | None = None,
 
 
 @router.get("")
-async def list_repos(db: AsyncSession = Depends(session)):
+async def list_repos(request: Request, db: AsyncSession = Depends(session)):
+    if request.app.state.settings.DEMO_MODE:
+        run = await db.scalar(recording())
+        return api_response([await _repo(db, run.repo_id)] if run else [])
     rows = (await db.execute(select(*REPO_FIELDS).order_by(Repo.id))).mappings()
     return api_response([dict(row) for row in rows])
 

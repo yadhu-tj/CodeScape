@@ -30,6 +30,10 @@ def create_app(demo_mode: bool | None = None) -> FastAPI:
     """Use environment settings for ASGI startup and allow an explicit CLI override."""
     settings = Settings() if demo_mode is None else Settings(DEMO_MODE=demo_mode)
 
+    if settings.DEMO_MODE:
+        settings.GEMINI_API_KEY = None
+        settings.REDIS_URL = None
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         database = Database(settings)

@@ -148,18 +148,18 @@ export function CheckoutReview({ store, node, terminal }: {
     <p className="muted">{node.reviewed_baseline ?? (signatureCase
       ? "Signature validation regression" : "Checkout validation regression")}</p>
     <button className="primary-button" disabled={operation !== null} onClick={runCheckout}>
-      {operation === "running" ? "Running regression…" : "Run reviewed regression"}
+      {node.replay ? "Replay recorded regression" : operation === "running" ? "Running regression…" : "Run reviewed regression"}
     </button>
     {terminal && started && createPortal(<details className="run-terminal" open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
-        Run terminal
+        {node.replay ? "Recorded sandbox logs" : "Run terminal"}
         {run ? ` · #${run.id}` : ""}
-        {streamStatus ? ` · ${streamStatus}` : ""}
+        {streamStatus ? ` · ${node.replay && streamStatus === "live" ? "replaying" : streamStatus}` : ""}
       </summary>
       <div className="terminal-body">
         {error && !reviewing && <p role="alert">{error}</p>}
-        {operation === "running" && <p role="status">{reconnectingResult ? "Reconnecting to retrieve the run result…" : "Running reviewed test…"}</p>}
+        {operation === "running" && <p role="status">{reconnectingResult ? "Reconnecting to retrieve the run result…" : node.replay ? "Loading recorded test…" : "Running reviewed test…"}</p>}
         {logs.length > 0 && <pre aria-label="Sandbox logs" tabIndex={0}>{logs.join("\n")}</pre>}
         {run && <div className="run-result">
           <p className="run-status" role="status">{run.classification ?? run.status}</p>
@@ -173,7 +173,7 @@ export function CheckoutReview({ store, node, terminal }: {
           )}
           {signatureCase && run.classification === "CONFIRMED_DEFECT" && !patch &&
             <button className="primary-button" disabled={operation !== null} onClick={() => draftReviewedPatch(run.id)}>
-              {operation === "drafting" ? "Preparing patch…" : "Prepare reviewed patch"}
+              {node.replay ? "Open recorded patch" : operation === "drafting" ? "Preparing patch…" : "Prepare reviewed patch"}
             </button>}
           {patch && <button onClick={() => { setError(null); setReviewing(true); }}>Review patch</button>}
         </div>}

@@ -52,6 +52,7 @@ export interface NodeDetail extends GraphNode {
   unresolved_calls: GraphEdge[];
   checkout_case: boolean;
   signature_case: boolean;
+  replay?: boolean;
   reviewed_baseline?: string | null;
 }
 
@@ -96,6 +97,7 @@ export interface SandboxEvidence {
 }
 
 export interface PatchProposal {
+  replay?: boolean;
   id: number;
   status: "proposed" | "verified" | "failed";
   unified_diff: string;

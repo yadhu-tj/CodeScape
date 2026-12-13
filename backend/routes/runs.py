@@ -6,13 +6,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 if __package__ == "backend.routes":
-    from ..models import ChaosRun, Patch
+    from ..models import ChaosRun, Patch, RunEvent
+    from ..services.queue_service import envelope
     from ..schemas.common import api_response
+    from ..services.demo import recorded_patch
     from ..services.checkout_demo_service import _patch_data, _run_data
     from ..services.patch_service import DraftRequest, PatchUnavailable, draft_patch
 else:
-    from models import ChaosRun, Patch
+    from models import ChaosRun, Patch, RunEvent
+    from services.queue_service import envelope
     from schemas.common import api_response
+    from services.demo import recorded_patch
     from services.checkout_demo_service import _patch_data, _run_data
     from services.patch_service import DraftRequest, PatchUnavailable, draft_patch
 
@@ -27,6 +31,8 @@ async def read_run(run_id: DatabaseId, db: AsyncSession = Depends(session)):
     run = await db.get(ChaosRun, run_id)
     if run is None:
         raise HTTPException(404, "Run not found")
+    if run.seed_key:
+        return api_response(dict(_run_data(run, None), replay=True))
     patch = await db.scalar(select(Patch).where(Patch.run_id == run_id).order_by(Patch.id))
     return api_response(_run_data(run, _patch_data(patch) if patch is not None else None))
 
@@ -35,6 +41,10 @@ async def read_run(run_id: DatabaseId, db: AsyncSession = Depends(session)):
 async def create_patch(
     run_id: DatabaseId, request: Request, options: DraftRequest | None = None, db: AsyncSession = Depends(session),
 ):
+    if request.app.state.settings.DEMO_MODE:
+        if options and options.mode != "reviewed":
+            raise HTTPException(409, "Provider drafting is unavailable during replay.")
+        return api_response(await recorded_patch(db, ChaosRun.id == run_id), "Recorded proposal", 201)
     try:
         patch = await draft_patch(run_id, options or DraftRequest(), request.app.state.settings, db)
     except PatchUnavailable as error:
@@ -53,10 +63,26 @@ async def stream_run(websocket: WebSocket, run_id: DatabaseId, after_seq: int = 
         await websocket.close(code=1008)
         return
     async with state.database.sessions() as db:
-        if await db.get(ChaosRun, run_id) is None:
+        run = await db.get(ChaosRun, run_id)
+        if run is None or (state.settings.DEMO_MODE and not run.seed_key):
             await websocket.close(code=1008)
             return
+        if run.seed_key:
+            rows = await db.scalars(select(RunEvent).where(
+                RunEvent.run_id == run_id, RunEvent.seq > after_seq).order_by(RunEvent.seq))
+            replay = [envelope(row) for row in rows]
+        else:
+            replay = None
     await websocket.accept()
+    if replay is not None:
+        try:
+            for message in replay:
+                await websocket.send_json(message)
+                await asyncio.sleep(0.008)
+            await websocket.close()
+        except WebSocketDisconnect:
+            pass
+        return
 
     async def wait_for_disconnect():
         while (await websocket.receive())["type"] != "websocket.disconnect":

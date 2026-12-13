@@ -12,6 +12,34 @@
     "where does retry call the audit helper": {
       "anchor": "utils.retry.retry_with_audit",
       "explanation": "The reviewed showcase result points to the retry function in the retry and audit call cycle."
+    },
+    "how are webhook events dispatched": {
+      "anchor": "services.dispatcher.dispatch_event",
+      "explanation": "Looks up a callback by event type and invokes it with the payload."
+    },
+    "where is the payment currency validated": {
+      "anchor": "services.payments.validate_currency",
+      "explanation": "Checks the currency against USD, INR and EUR."
+    },
+    "how is a refund processed": {
+      "anchor": "services.refunds.process_refund",
+      "explanation": "Validates the request and returns a public payment in the refunded state."
+    },
+    "where is the user id normalized": {
+      "anchor": "services.users.normalize_user_id",
+      "explanation": "Strips whitespace and rejects an empty identifier."
+    },
+    "which function converts money to cents": {
+      "anchor": "utils.money.to_cents",
+      "explanation": "Rounds the amount before converting it to integer cents."
+    },
+    "how is the webhook payload parsed": {
+      "anchor": "services.webhook_listener.parse_payload",
+      "explanation": "Decodes JSON and checks that the result is a dictionary."
+    },
+    "where is the payment receipt formatted": {
+      "anchor": "services.payments.payment_receipt",
+      "explanation": "Formats the payment ID, amount in cents and currency."
     }
   }
 }

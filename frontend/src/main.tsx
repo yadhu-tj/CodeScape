@@ -14,7 +14,7 @@ import "./style.css";
 
 const ForceGraphScene = lazy(() => import("./components/Canvas/ForceGraphScene"));
 
-function Workspace({ graph, searchHost }: { graph: RepositoryGraph; searchHost: HTMLElement | null }) {
+function Workspace({ graph, searchHost, demo }: { demo: boolean; graph: RepositoryGraph; searchHost: HTMLElement | null }) {
   const [terminal, setTerminal] = useState<HTMLDivElement | null>(null);
   const [store] = useState(() => createHudStore(graph.repo, graph.summary));
   const selectedId = useHudStore(store, (state) => state.selectedId);
@@ -37,7 +37,7 @@ function Workspace({ graph, searchHost }: { graph: RepositoryGraph; searchHost: 
   return <main className="workspace">
     <LeftFileRail nodes={graph.nodes} store={store} />
     {searchHost && createPortal(
-      <SymbolSearch repoId={repoId} onSelect={store.selectNode} onResult={store.setSearch} />, searchHost,
+      <SymbolSearch demo={demo} repoId={repoId} onSelect={store.selectNode} onResult={store.setSearch} />, searchHost,
     )}
     <Suspense fallback={<div className="scene scene-loading" role="status">Loading 3D graph…</div>}>
       <ForceGraphScene graph={graph} store={store} />
@@ -90,7 +90,7 @@ function App() {
   return <div className="app">
     <header className="topbar">
       <div className="brand"><h1>CodeScape</h1>
-        {health.data?.demo_mode && <span className="demo-badge">Demo mode</span>}
+        {health.data?.demo_mode && <span className="demo-badge">Demo · Recorded replay</span>}
       </div>
       <div className="topbar-search" ref={setSearchHost} />
       <div className="repo-controls">
@@ -115,7 +115,7 @@ function App() {
     {graph.cached && <p className="snapshot-status" role="status">
       {graph.loading ? "Showing cached graph while checking for updates…" : "Showing cached graph. The graph API could not refresh it."}
     </p>}
-    {graph.graph && repoId !== null ? <Workspace key={`${repoId}:${graph.graph.repo.source_sha256}`} graph={graph.graph} searchHost={searchHost} /> : <main className="empty-view">
+    {graph.graph && repoId !== null ? <Workspace demo={Boolean(health.data?.demo_mode)} key={`${repoId}:${graph.graph.repo.source_sha256}`} graph={graph.graph} searchHost={searchHost} /> : <main className="empty-view">
       {repositories.error || graph.error ? <>
         <h2>Could not load the workspace</h2>
         <p role="alert">{repositories.error ?? graph.error}</p>
