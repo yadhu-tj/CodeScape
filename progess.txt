@@ -176,3 +176,15 @@ Last updated: 2026-12-13 (India Standard Time)
   incomplete replay logs can cause repeated reconnects.
 - PHASE7_AUDIT.md records the findings. Phase 7.1 remains open in
   task_tracker.md, starting with graph recovery and replay integrity.
+
+2026-12-13 | Phase 7.1 stabilization after merge 0121205
+- Added graph recovery, replay validation and bounded stream retries.
+- Recovered all 40 reviewed internal calls. Lexical top-1 reached 8/10.
+- Passed 50 backend tests, seven frontend tests, production build and both
+  Chrome walkthroughs. See PHASE7_1.md for measurements and limitations.
+- Closed S3 for hardware rendering. Five live Docker runs on AMD Radeon
+  at 1440x900 reached 143.96 FPS with 7.0 ms p95 across 3,493 intervals.
+  All five patches passed 11 tests each. Recorded GPU replay averaged 143.1 FPS.
+- SwiftShader remains below 60 FPS (24.9 live, 17.4 replay). See PHASE7_1.md.
+- PV1 separately tracks three verification logs and a completion event
+  recorded after the UI closes the regression stream.

@@ -154,9 +154,14 @@ try {
   await mouse("mouseReleased", 80);
   await waitText("CONFIRMED_DEFECT");
   await poll(() => evaluate("window.done"), "telemetry completion");
+  await waitText("Function starts at services/auth.py:20");
+  if (demo) await waitText("Traceback at services/auth.py:32");
   await clickText(demo ? "Open recorded patch" : "Prepare reviewed patch");
   await waitText("Patch review");
   await poll(() => visible(".diff-modal .monaco-editor"), "Monaco diff");
+  await call("Emulation.setDeviceMetricsOverride", { width: 798, height: 850, deviceScaleFactor: 1, mobile: false });
+  await poll(() => visible(".diff-modal .monaco-diff-editor:not(.side-by-side)"), "narrow inline diff");
+  await call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await clickText(demo ? "Show recorded verification" : "Verify patch in sandbox");
   await waitText("11 tests passed");
   assert.equal(await evaluate("document.querySelector('.diff-modal a').textContent"), "Export .patch");

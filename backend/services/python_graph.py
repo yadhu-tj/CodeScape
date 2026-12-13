@@ -633,6 +633,19 @@ class PythonGraph:
                         and len(scope.bindings[scope.receiver]) == 1):
                     confidence = "probable"
                     target = self._method(scope.parent, parts[1], (scope.symbol, call.start_byte))
+            # Keep the constructor call as a separate edge. A factory or
+            # shadowed binding gives no reliable information about the instance.
+            function = named(call, "function")
+            if not parts and function is not None and function.type == "attribute":
+                receiver = named(function, "object")
+                method = named(function, "attribute")
+                if receiver is not None and receiver.type == "call" and method is not None:
+                    constructor = _dotted(named(receiver, "function"))
+                    if constructor and constructor[0] not in hidden:
+                        owner = self._resolve(scope, constructor, receiver.start_byte)
+                        if owner is not None and self.symbols[owner].kind == "class":
+                            confidence = "probable"
+                            target = self._method(owner, text(method), (scope.symbol, call.start_byte))
             self._add_reference(scope, call, target, "calls", text(call), confidence)
 
 

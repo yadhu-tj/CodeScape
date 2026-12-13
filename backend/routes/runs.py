@@ -6,17 +6,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 if __package__ == "backend.routes":
-    from ..models import ChaosRun, Patch, RunEvent
+    from ..models import ChaosRun, Patch
     from ..services.queue_service import envelope
     from ..schemas.common import api_response
-    from ..services.demo import recorded_patch
+    from ..services.demo import recorded_patch, validated_events
     from ..services.checkout_demo_service import _patch_data, _run_data
     from ..services.patch_service import DraftRequest, PatchUnavailable, draft_patch
 else:
-    from models import ChaosRun, Patch, RunEvent
+    from models import ChaosRun, Patch
     from services.queue_service import envelope
     from schemas.common import api_response
-    from services.demo import recorded_patch
+    from services.demo import recorded_patch, validated_events
     from services.checkout_demo_service import _patch_data, _run_data
     from services.patch_service import DraftRequest, PatchUnavailable, draft_patch
 
@@ -32,6 +32,7 @@ async def read_run(run_id: DatabaseId, db: AsyncSession = Depends(session)):
     if run is None:
         raise HTTPException(404, "Run not found")
     if run.seed_key:
+        await recorded_patch(db, ChaosRun.id == run.id)
         return api_response(dict(_run_data(run, None), replay=True))
     patch = await db.scalar(select(Patch).where(Patch.run_id == run_id).order_by(Patch.id))
     return api_response(_run_data(run, _patch_data(patch) if patch is not None else None))
@@ -68,9 +69,13 @@ async def stream_run(websocket: WebSocket, run_id: DatabaseId, after_seq: int = 
             await websocket.close(code=1008)
             return
         if run.seed_key:
-            rows = await db.scalars(select(RunEvent).where(
-                RunEvent.run_id == run_id, RunEvent.seq > after_seq).order_by(RunEvent.seq))
-            replay = [envelope(row) for row in rows]
+            try:
+                rows = await validated_events(db, run)
+            except HTTPException:
+                await websocket.accept()
+                await websocket.close(code=1008, reason="Reseed the demo recording")
+                return
+            replay = [envelope(row) for row in rows if row.seq > after_seq]
         else:
             replay = None
     await websocket.accept()

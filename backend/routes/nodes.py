@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 if __package__ == "backend.routes":
     from ..models import ChaosRun, Repo
     from ..schemas.common import api_response
-    from ..services.demo import recording
+    from ..services.demo import recorded_patch, recording
     from ..services.blast_radius_service import MAX_BLAST_RADIUS_DEPTH, BlastRadiusTimeout, compute_blast_radius
     from ..services.checkout_demo_service import CheckoutCaseUnavailable, start_checkout_run, supports_checkout_case
     from ..services.graph_context import get_call_context, get_node
@@ -15,7 +15,7 @@ if __package__ == "backend.routes":
 else:
     from models import ChaosRun, Repo
     from schemas.common import api_response
-    from services.demo import recording
+    from services.demo import recorded_patch, recording
     from services.blast_radius_service import MAX_BLAST_RADIUS_DEPTH, BlastRadiusTimeout, compute_blast_radius
     from services.checkout_demo_service import CheckoutCaseUnavailable, start_checkout_run, supports_checkout_case
     from services.graph_context import get_call_context, get_node
@@ -77,6 +77,7 @@ async def create_chaos_run(
         run = await db.scalar(recording().where(ChaosRun.node_id == node_id))
         if not run or not signature_case or (options and (options.mode != "reviewed" or options.import_root != ".")):
             raise HTTPException(409, "Only the recorded signature regression is available in demo mode.")
+        await recorded_patch(db, ChaosRun.id == run.id)
         return api_response({"id": run.id, "run_id": run.id, "status": "queued", "replay": True},
                             "Opening recorded run", 202)
     baseline = reviewed_baseline(node, repo.source_sha256)
