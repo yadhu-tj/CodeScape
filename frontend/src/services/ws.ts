@@ -6,7 +6,7 @@ interface RunEvent {
   payload: Record<string, unknown>;
 }
 
-export type StreamStatus = "connecting" | "live" | "reconnecting";
+export type StreamStatus = "connecting" | "live" | "reconnecting" | "disconnected";
 
 function parseEvent(raw: unknown, runId: number, cursor: number): RunEvent | null {
   if (typeof raw !== "string") return null;
@@ -28,16 +28,20 @@ export function streamRun(
   const url = new URL(endpoint, window.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   let cursor = 0;
-  let retry = 500;
+  let attempts = 0;
   let timer: ReturnType<typeof setTimeout>;
   let socket: WebSocket;
   let disposed = false;
 
-  function reconnect() {
+  function reconnect(event?: CloseEvent) {
     if (disposed) return;
+    if (event?.code === 1008 || attempts >= 4) {
+      disposed = true;
+      onStatus("disconnected");
+      return;
+    }
     onStatus("reconnecting");
-    timer = setTimeout(connect, retry);
-    retry = Math.min(retry * 2, 8000);
+    timer = setTimeout(connect, 500 * 2 ** attempts++);
   }
 
   function connect() {
@@ -56,7 +60,7 @@ export function streamRun(
       const event = parseEvent(data, runId, cursor);
       if (!event) return;
       cursor = event.seq;
-      retry = 500;
+      attempts = 0;
       onEvent(event);
     };
     socket.onclose = reconnect;

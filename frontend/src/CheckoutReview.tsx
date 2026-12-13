@@ -37,13 +37,19 @@ export function CheckoutReview({ store, node, terminal }: {
 }) {
   const { id: nodeId, signature_case: signatureCase } = node;
   const logs = useHudStore(store, (state) => state.logLines);
+  const run = useHudStore(store, (state) => state.run);
+  const failure = run && logs.reduce<string | undefined>((found, line) => {
+    if (found) return found;
+    const frame = line.trim().match(/^(.+?):(\d+):\s*[\w.]+(?:Error|Exception)\b/);
+    return frame && (frame[1] === node.file_path || frame[1].endsWith("/" + node.file_path))
+      ? frame[2] : undefined;
+  }, undefined);
   const [open, setOpen] = useState(false);
   const [started, setStarted] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [streamStatus, setStreamStatus] = useState<StreamStatus | null>(null);
   const [reconnectingResult, setReconnectingResult] = useState(false);
   const stopStream = useRef<(() => void) | null>(null);
-  const run = useHudStore(store, (state) => state.run);
   const patch = useHudStore(store, (state) => state.patch);
   const [operation, setOperation] = useState<"running" | "drafting" | "verifying" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +80,8 @@ export function CheckoutReview({ store, node, terminal }: {
         await api(`/nodes/${nodeId}/chaos-runs`, { method: "POST", signal });
       if (!isCurrent(signal)) return;
       if (signatureCase || node.reviewed_baseline) {
+        let finish: (ok: boolean) => void;
+        const playback = new Promise<boolean>(resolve => { finish = resolve; });
         stopStream.current = streamRun(apiUrl(`/runs/${result.id}/stream`), result.id, ({ event, payload }) => {
           if (store.getState().selectedId !== nodeId) return;
           if (event === "container_log" && typeof payload.line === "string") {
@@ -82,8 +90,16 @@ export function CheckoutReview({ store, node, terminal }: {
           if (event === "chaos_test_completed") {
             stopStream.current?.();
             setStreamStatus(null);
+            finish(true);
           }
-        }, setStreamStatus);
+        }, status => {
+          setStreamStatus(status);
+          if (status === "disconnected") finish(false);
+        });
+        if (node.replay) {
+          signal.addEventListener("abort", () => finish(false), { once: true });
+          if (!await playback) throw new Error("Replay interrupted. Check the connection or reseed the demo.");
+        }
       }
       if (result.status === "queued" || result.status === "running") {
         result = await waitForRunResult(
@@ -164,7 +180,8 @@ export function CheckoutReview({ store, node, terminal }: {
         {run && <div className="run-result">
           <p className="run-status" role="status">{run.classification ?? run.status}</p>
           {run.classification && <p>{rationale[run.classification]}</p>}
-          {run.blamed_node_id === nodeId && <p>Candidate source {node.file_path}:{node.start_line}</p>}
+          {run.blamed_node_id === nodeId && <p>Function starts at {node.file_path}:{node.start_line}
+            {failure && <> · Traceback at {node.file_path}:{failure}</>}</p>}
           {detail && <p role="alert">{detail}</p>}
           {run.test_code && <details className="evidence"><summary>Authored test</summary><pre>{run.test_code}</pre></details>}
           {run.report?.baseline && <Evidence title="Baseline" evidence={run.report.baseline} />}
