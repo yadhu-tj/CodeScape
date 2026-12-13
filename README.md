@@ -1,6 +1,6 @@
 # CodeScape — Spatial Codebase Intelligence & Resilience Platform
 
-CodeScape is a local-first project for exploring Python repositories, understanding dependencies, and investigating potential defects. Its planned 3D workspace brings static code analysis, search, impact tracing, isolated testing, and human-reviewed patch proposals together.
+CodeScape is a local-first project for exploring Python repositories, understanding dependencies, and investigating potential defects. Its 3D workspace brings static code analysis, search, impact tracing, isolated testing, and human-reviewed patch proposals together.
 
 As codebases grow, routes, services, and callbacks make it difficult to understand who depends on a function. CodeScape aims to help developers explore those relationships, trace potential impact, and examine test evidence before reviewing a fix. Static analysis supplies the structural graph, while AI assists with explanations and draft patches.
 
@@ -15,7 +15,7 @@ As codebases grow, routes, services, and callbacks make it difficult to understa
 | Hybrid graph search and blast-radius analysis | Implemented |
 | Sandbox triage and patch verification | Reviewed showcase workflow and advisory generated tests |
 | 3D explorer and source inspection | Implemented with a cached graph, confidence styling, and symbol camera navigation |
-| Full UI telemetry and offline demo playback | Planned |
+| HUD telemetry, offline replay and evaluation | [Verified on Ubuntu WSL](PHASE7.md) |
 
 The [task tracker](task_tracker.md) records acceptance evidence and outstanding work.
 
@@ -152,15 +152,25 @@ python -m alembic -c backend/alembic.ini check
 python -m uvicorn backend.main:app --port 8000
 ```
 
-Check `GET /api/v1/health`. Start with `python backend/main.py --demo` to verify
-the demo flag. Demo data and playback are scheduled for Phase 7.
+## Offline demo
 
-**Final demo host.** Ubuntu WSL is the planned host for the final walkthrough.
-Phase 4 live Docker runs already pass there. The Phase 7 offline demo will
-replay recorded results from local PostgreSQL without Docker or a Gemini key.
-Run the full walkthrough on WSL during Phase 7 acceptance. Native Windows
-Docker Desktop bind mounts remain unverified and are only relevant to running
-live sandbox tests from a native Windows backend.
+With local PostgreSQL and pgvector migrated, run these commands from the root
+in place of the live API command above.
+
+```bash
+python -m backend.utils.seed_demo
+CORS_ORIGINS=http://127.0.0.1:5173 python backend/main.py --demo
+```
+
+In `frontend/`, run `npm ci` once, then `npm run build` and
+`node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5173 --strictPort`.
+Open http://127.0.0.1:5173, search for `verify_signature` and select **Replay recorded regression**.
+Run the seeder again after re-ingestion. Docker, Redis and a hosted AI key are
+unnecessary for replay. Verification displays a previous sandbox result.
+
+See [the Phase 7 walkthrough and measurements](PHASE7.md) for the complete
+demonstration and test setup. Ubuntu WSL was verified for live Docker runs.
+Native Windows Docker Desktop bind mounts remain unverified.
 
 An unset or unavailable Redis uses local wakeups for single-process development.
 PostgreSQL holds the replay history. Run `python -m backend.utils.smoke_test_genai`

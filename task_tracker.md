@@ -173,19 +173,23 @@
 
 | # | Task | Owner | Status | Notes |
 |---|---|---|---|---|
-| 7.1 | `backend/utils/seed_demo.py` — Seed `payflow-core` graph, compatible vectors, recorded chaos run/logs and stored patch report | Yadhu | `[ ]` | Transactional/idempotent upsert using unique `seed_key` values on `chaos_runs` and `patches`; rerun after every re-ingestion to rebind newly generated node IDs and restore cascade-deleted run/patch/event history; repeated runs create no duplicates. PostgreSQL remains local dependency; no arbitrary live semantic embedding or fresh patch verification. |
-| 7.2 | Wire `WS /api/v1/runs/{id}/stream` replay, `POST /api/v1/patches/{id}/verify` recorded-result flow, cached query results and deterministic lexical search | Yadhu | `[ ]` | Docker/API key not required; arbitrary live semantic embedding is not claimed; label replay vs lexical fallback; recorded patch verification is replay only. |
-| 7.3 | `backend/utils/evaluate_metrics.py` — Run reproducible graph, retrieval, blast-radius, triage and latency benchmarks | Yadhu | `[ ]` | Define ground truth, denominator, matching rules, sample count, hardware/provider mode and median/p95; record measured results only. |
-| 7.4 | E2E Check 1: Verify Two-Pass Ingestion & dashed `unresolved` edge rendering on `services/dispatcher.py` | Yadhu | `[ ]` | |
-| 7.5 | E2E Check 2: Benchmark WebGL frame performance during live WebSocket log streaming | Yadhu | `[ ]` | Record graph size, hardware/browser, frame-time distribution and telemetry conditions; treat 60 FPS as a target, not a guarantee. |
-| 7.6 | E2E Check 3: Verify repeated Graph-RAG search on same node triggers degenerate camera guard without `NaN` crash | Yadhu | `[ ]` | |
-| 7.7 | E2E Check 4: Verify Blast Radius on `verify_signature` and cycle termination on `retry_with_audit` | Yadhu | `[ ]` | |
-| 7.8 | E2E Check 5: Verify Docker `--network none` and `/workspace/repo:ro` immutability under chaos run | Yadhu | `[ ]` | |
-| 7.9 | E2E Check 6: Verify canonical triage distinguishes invalid generation, setup, signature mismatch, confirmed/low-confidence defect, anomaly, timeout and pass | Yadhu | `[ ]` | Include negative controls; frame location alone must never produce `CONFIRMED_DEFECT`. |
-| 7.10 | E2E Check 7: Verify closed-loop patch passes chaos + regression suite without modifying `./data/repos/payflow-core` | Yadhu | `[ ]` | |
-| 7.11 | E2E Check 8: Verify full walkthrough in offline `--demo` mode | Yadhu | `[ ]` | Final Viva Readiness Check |
+| 7.1 | `backend/utils/seed_demo.py` — Seed `payflow-core` graph, compatible vectors, recorded chaos run/logs and stored patch report | Yadhu | `[x]` | Transactional/idempotent upsert using unique `seed_key` values on `chaos_runs` and `patches`; rerun after every re-ingestion to rebind newly generated node IDs and restore cascade-deleted run/patch/event history; repeated runs create no duplicates. PostgreSQL remains local dependency; no arbitrary live semantic embedding or fresh patch verification. |
+| 7.2 | Wire `WS /api/v1/runs/{id}/stream` replay, `POST /api/v1/patches/{id}/verify` recorded-result flow, cached query results and deterministic lexical search | Yadhu | `[x]` | Docker/API key not required; arbitrary live semantic embedding is not claimed; label replay vs lexical fallback; recorded patch verification is replay only. |
+| 7.3 | `backend/utils/evaluate_metrics.py` — Run reproducible graph, retrieval, blast-radius, triage and latency benchmarks | Yadhu | `[x]` | Define ground truth, denominator, matching rules, sample count, hardware/provider mode and median/p95; record measured results only. |
+| 7.4 | E2E Check 1: Verify Two-Pass Ingestion & dashed `unresolved` edge rendering on `services/dispatcher.py` | Yadhu | `[x]` | |
+| 7.5 | E2E Check 2: Benchmark WebGL frame performance during live WebSocket log streaming | Yadhu | `[x]` | Record graph size, hardware/browser, frame-time distribution and telemetry conditions; treat 60 FPS as a target, not a guarantee. |
+| 7.6 | E2E Check 3: Verify repeated Graph-RAG search on same node triggers degenerate camera guard without `NaN` crash | Yadhu | `[x]` | |
+| 7.7 | E2E Check 4: Verify Blast Radius on `verify_signature` and cycle termination on `retry_with_audit` | Yadhu | `[x]` | |
+| 7.8 | E2E Check 5: Verify Docker `--network none` and `/workspace/repo:ro` immutability under chaos run | Yadhu | `[x]` | |
+| 7.9 | E2E Check 6: Verify canonical triage distinguishes invalid generation, setup, signature mismatch, confirmed/low-confidence defect, anomaly, timeout and pass | Yadhu | `[x]` | Include negative controls; frame location alone must never produce `CONFIRMED_DEFECT`. |
+| 7.10 | E2E Check 7: Verify closed-loop patch passes chaos + regression suite without modifying `./data/repos/payflow-core` | Yadhu | `[x]` | |
+| 7.11 | E2E Check 8: Verify full walkthrough in offline `--demo` mode | Yadhu | `[x]` | Final Viva Readiness Check |
 
 ---
+
+### Phase 7 verification evidence (2026-12-13)
+
+The [walkthrough and evaluation report](PHASE7.md) records live Docker verification, the offline CLI run, database reseeding and browser measurements. The WSL suite passed all 49 tests with Docker enabled. Six frontend tests and the production build passed. SwiftShader missed the 60 FPS target. The offline vectors use a separate local token model and the curated answers measure replay coverage.
 
 ## Phase 8 — Optional Future Extensions (If Time Permits)
 > Owner: **Yadhu** · Dependency: Phase 7 complete (100% optional, non-blocking)
@@ -394,9 +398,9 @@ Eight of the nine selected sites matched. The call at `tests/test_legacy.py:18` 
 | Phase 4 (Engine 4 & 5: Chaos Sandbox & Patch Loop) | Yadhu | 12 | 12 | `[x]` Core complete on WSL. Native Windows verification remains in 4.13. |
 | Phase 5 (Frontend 3D Canvas & Zustand Store) | Yadhu | 9 | 9 | `[x]` Done |
 | Phase 6 (HUD Panels, WS Telemetry & Monaco Diff) | Yadhu | 8 | 8 | `[x]` Reviewed workflow verified |
-| Phase 7 (`--demo` Mode, Metrics & E2E Testing) | Yadhu | 11 | 0 | `[ ]` Not Started |
-| **Original Parent Work Packages (including pre-coding)** | **Yadhu** | **88** | **66** | `[~]` In Progress |
+| Phase 7 (`--demo` Mode, Metrics & E2E Testing) | Yadhu | 11 | 11 | `[x]` Verified on WSL |
+| **Original Parent Work Packages (including pre-coding)** | **Yadhu** | **88** | **85** | `[~]` In Progress |
 | Original supplementary packages | Yadhu | 5 | 3 | `[~]` In Progress (1.15, 2.10 and 3.9 complete) |
 | Consistency-revision supplementary packages | Yadhu | 8 | 7 | `[~]` In Progress (0.11, 2.11, 3.10, 4.14–4.16 and 5.10 complete) |
-| **Original packages including supplements and pre-coding** | **Yadhu** | **101** | **76** | `[~]` In Progress |
+| **Original packages including supplements and pre-coding** | **Yadhu** | **101** | **95** | `[~]` In Progress |
 | Phase 8 (Optional Extensions) | Yadhu | 2 | 0 | `[ ]` Optional |
