@@ -238,13 +238,15 @@ def _verify_checkout(
 def _patch_data(patch: Patch) -> dict:
     return {
         "id": patch.id, "status": patch.status, "unified_diff": patch.unified_diff,
-        "rationale": patch.rationale, "verification_report": patch.verification_report,
+        "rationale": patch.rationale, "replacement_code": patch.replacement_code,
+        "verification_report": patch.verification_report,
     }
 
 
 def _run_data(run: ChaosRun, patch: dict | None) -> dict:
     return {"id": run.id, "status": run.status, "classification": run.classification,
-            "test_code": run.test_code, "report": run.report, "patch": patch}
+            "test_code": run.test_code, "report": run.report, "patch": patch,
+            "blamed_node_id": run.blamed_node_id}
 
 
 async def read_checkout_run(run_id: int, db: AsyncSession) -> dict | None:
