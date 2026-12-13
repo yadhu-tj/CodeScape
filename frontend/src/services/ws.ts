@@ -1,0 +1,72 @@
+interface RunEvent {
+  run_id: number;
+  seq: number;
+  event: string;
+  ts: string;
+  payload: Record<string, unknown>;
+}
+
+export type StreamStatus = "connecting" | "live" | "reconnecting";
+
+function parseEvent(raw: unknown, runId: number, cursor: number): RunEvent | null {
+  if (typeof raw !== "string") return null;
+  try {
+    const value: Partial<RunEvent> | null = JSON.parse(raw);
+    if (value?.run_id !== runId || typeof value.seq !== "number" ||
+      !Number.isSafeInteger(value.seq) || value.seq <= cursor || typeof value.event !== "string" ||
+      typeof value.ts !== "string" || !value.payload || typeof value.payload !== "object" ||
+      Array.isArray(value.payload)) return null;
+    return value as RunEvent;
+  } catch {
+    return null;
+  }
+}
+
+export function streamRun(
+  endpoint: string, runId: number, onEvent: (event: RunEvent) => void, onStatus: (status: StreamStatus) => void,
+) {
+  const url = new URL(endpoint, window.location.href);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  let cursor = 0;
+  let retry = 500;
+  let timer: ReturnType<typeof setTimeout>;
+  let socket: WebSocket;
+  let disposed = false;
+
+  function reconnect() {
+    if (disposed) return;
+    onStatus("reconnecting");
+    timer = setTimeout(connect, retry);
+    retry = Math.min(retry * 2, 8000);
+  }
+
+  function connect() {
+    url.searchParams.set("after_seq", String(cursor));
+    try {
+      socket = new WebSocket(url);
+    } catch {
+      reconnect();
+      return;
+    }
+    socket.onopen = () => {
+      if (!disposed) onStatus("live");
+    };
+    socket.onmessage = ({ data }) => {
+      if (disposed) return;
+      const event = parseEvent(data, runId, cursor);
+      if (!event) return;
+      cursor = event.seq;
+      retry = 500;
+      onEvent(event);
+    };
+    socket.onclose = reconnect;
+  }
+
+  onStatus("connecting");
+  connect();
+  return () => {
+    disposed = true;
+    clearTimeout(timer);
+    socket?.close();
+  };
+}

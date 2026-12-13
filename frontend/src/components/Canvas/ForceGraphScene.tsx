@@ -14,22 +14,15 @@ const nodeLabel = ({ qualified_name }: GraphNode) =>
   qualified_name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 function Legend({ store }: { store: HudStore }) {
-  const showUnresolved = useHudStore(store, (state) => state.showUnresolved);
   const impact = useHudStore(store, (state) => state.blastRadius);
   const summary = useHudStore(store, (state) => state.summary);
 
   return <div className="scene-legend">
     <span>{summary.node_count} symbols</span>
-    <span><i className="edge-swatch" /> Confirmed</span>
-    <span><i className="edge-swatch probable" /> Probable</span>
     {impact && <>
       <span><i style={{ background: sceneColors.impacted }} /> Impacted</span>
       <span><i style={{ background: sceneColors.tests }} /> Test callers</span>
     </>}
-    <label><input type="checkbox" checked={showUnresolved}
-      onChange={(event) => store.setState({ showUnresolved: event.target.checked })} />
-      Unresolved calls ({summary.calls_by_confidence.unresolved ?? 0})
-    </label>
   </div>;
 }
 

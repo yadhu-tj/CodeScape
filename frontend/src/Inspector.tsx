@@ -8,6 +8,7 @@ const SourceEditor = lazy(() => import("./SourceEditor"));
 
 interface Props {
   store: HudStore;
+  terminal: HTMLElement | null;
   node: NodeDetail | null;
   nodeLoading: boolean;
   nodeError: string | null;
@@ -113,12 +114,12 @@ export function Inspector(props: Props) {
     </div>}
     {node && <>
       <div className="inspector-title">
-        <div className="symbol-kind">{node.kind}</div>
+        <div className="symbol-kind">{node.kind} · McCabe complexity {node.complexity}</div>
         <h2>{node.qualified_name}</h2>
         <p className="source-location">{node.file_path}:{node.start_line}–{node.end_line}</p>
         {node.route_path && <p className="route-label">{node.route_path}</p>}
         <button className="primary-button" aria-pressed={props.showImpact} onClick={props.onToggleImpact}>
-          {props.showImpact ? "Clear blast radius" : "Trace blast radius"}
+          {props.showImpact ? "Clear blast radius" : "Simulate blast radius"}
         </button>
       </div>
       {props.searchSummary && <section className="inspector-section">
@@ -155,8 +156,12 @@ export function Inspector(props: Props) {
           <SourceEditor node={node} sourceLine={sourceLine} />
         </Suspense>
       </section>}
-      {(node.checkout_case || node.signature_case) &&
-        <CheckoutReview key={node.id} store={props.store} nodeId={node.id} signatureCase={node.signature_case} />}
+      {node.kind === "function" && <section className="inspector-section" aria-label="Tests">
+        <h3>Tests</h3>
+        {node.checkout_case || node.signature_case || node.reviewed_baseline
+          ? <CheckoutReview key={node.id} store={props.store} node={node} terminal={props.terminal} />
+          : <p className="muted">No reviewed test available for this symbol.</p>}
+      </section>}
       {tab === "calls" && <>
       <Calls title="Direct callers" calls={node.callers} onSelect={onSelect} />
       <Calls title="Direct callees" calls={node.callees} onSelect={onSelect} />
