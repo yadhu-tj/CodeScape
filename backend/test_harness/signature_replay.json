@@ -1,0 +1,1162 @@
+{
+  "report": {
+    "source_sha256": "1f0148b81261f9703dc8982b86df5ce8309781f5bce3d2c9c019edb2ca514fe9",
+    "contract": {
+      "version": 1,
+      "hash_scope": "All 18 Python source files including four baseline tests; contract and ground truth are outside this snapshot. Exact file bytes are hashed.",
+      "repository": "payflow-core",
+      "contract_id": "payflow.verify_signature.v1",
+      "oracle_file": "test_verify_signature_contract.py",
+      "review_date": "2026-11-18",
+      "review_scope": "Authored showcase contract checked against PROJECT_CONTEXT.md and source docstring; sandbox execution pending. This is not a runtime defect classification.",
+      "oracle_sha256": "95746f3033e3771371a4b3b72e16fe2ad8c3be95ec76d495ef7a4213b98a3dbd",
+      "baseline_tests": [
+        "test_valid_signature",
+        "test_wrong_well_formed_signature",
+        "test_checkout_calculation",
+        "test_user_profile_lookup"
+      ],
+      "source_snapshot": {
+        "files": [
+          {
+            "path": "app.py",
+            "sha256": "41dc8eae385f9d159d03405979539405c8571f50fe73c00ccb9d24481173bdbd"
+          },
+          {
+            "path": "models/payment.py",
+            "sha256": "b5f73686ff3737e63a041da5d1881038ad1a7c352b24e7206aa16401a7f72100"
+          },
+          {
+            "path": "models/user.py",
+            "sha256": "4f9efcf134aebd84a57fe9b05dd8be2f76f9cf23fba455ba198bd10908769794"
+          },
+          {
+            "path": "routes/checkout.py",
+            "sha256": "726815d0dc9cb69752f9ee61f2c5542e51e05bba17d6e28746b3d6cd3d56244e"
+          },
+          {
+            "path": "routes/refunds.py",
+            "sha256": "b540c90cd4154696b6e67f496259c1aed43f04afec294c0a3da4532f39d2db62"
+          },
+          {
+            "path": "routes/stripe.py",
+            "sha256": "c05e7b58c65d855580ee2d34643fded948f9a8ffb27a14975dc1de59a88a7f8e"
+          },
+          {
+            "path": "routes/users.py",
+            "sha256": "71b6b85c87184f94320418bdba74673e0357f6508812a744bcb10a212497cbc7"
+          },
+          {
+            "path": "services/auth.py",
+            "sha256": "72f5857d4310c0f922ef9468ac2c14bfceb13ad4c1e08175cf95073e5bc3cb37"
+          },
+          {
+            "path": "services/checkout.py",
+            "sha256": "4f7dc2c37b037aa5ac9c5a6d8d476cdd58b6ee9d13c16d95392dfb039d31d098"
+          },
+          {
+            "path": "services/dispatcher.py",
+            "sha256": "d22908614d087a7a33747132101145779543a0271a2d4d201383cc9a3cffbe05"
+          },
+          {
+            "path": "services/payments.py",
+            "sha256": "64f9c27c84c7fada3bb2a0f9419379a7dfce85661f97fbf24e5acfed9f6ae862"
+          },
+          {
+            "path": "services/refunds.py",
+            "sha256": "79c8706601a066a095a6c63c116023b8ad403f69cddab5f3a9de4dd478a7e257"
+          },
+          {
+            "path": "services/users.py",
+            "sha256": "a497bfd3c2f3f04adb2a432b36d4bb45b98a52451f828bd2cf3adf2d99b99994"
+          },
+          {
+            "path": "services/webhook_listener.py",
+            "sha256": "2648f42f1d6be6a5a02348f999dcc4157a8405e3f6cc74f1baa099859f3a4f39"
+          },
+          {
+            "path": "tests/test_payflow.py",
+            "sha256": "28aadfc4f451793faf91df19404a0a84d28b18b0c055d2d08e319369ab0e300a"
+          },
+          {
+            "path": "utils/audit.py",
+            "sha256": "238ce7ae3c83b7c63d6867b42e775f390a9d33d485e2156bc5030ba44b0fb76f"
+          },
+          {
+            "path": "utils/money.py",
+            "sha256": "025cfb4446807612cba70e3f3b1dc76b7bb105a4162a6353ed802e1b4822b4e1"
+          },
+          {
+            "path": "utils/retry.py",
+            "sha256": "7b1ff9dcca7a239303fb70305537e6c49b3f9fd96e10450737c677d229938e4b"
+          }
+        ],
+        "sha256": "df9107c7da06cd0ef06573ec578ff69a13c1a72983b6aa7726795996aa8fc93e",
+        "algorithm": "sha256-sorted-path-and-file-sha256-json-v1"
+      },
+      "execution_policy": "Sandbox only; clean baseline first, two fresh-container reproductions and reviewed-contract/setup controls before CONFIRMED_DEFECT.",
+      "qualified_symbol": "services.auth.verify_signature",
+      "expected_behavior": {
+        "non_string_arguments": "outside contract",
+        "matching_valid_v1_hmac": true,
+        "wrong_well_formed_signature": false,
+        "malformed_or_empty_signature": false
+      },
+      "negative_controls": [
+        "test_valid_signature_control",
+        "test_wrong_signature_control",
+        "test_empty_hex_signature_control",
+        "test_out_of_contract_input_control"
+      ],
+      "runtime_validation": {
+        "date": "2026-11-18",
+        "note": "Not a Phase 4 triage-engine result; seeded source remains intentionally defective.",
+        "status": "verified_seeded_behavior",
+        "evidence": "data/evidence/phase0-baseline.json",
+        "fresh_container_runs": 2,
+        "passing_controls_per_run": 4,
+        "expected_exception_failures_per_run": 3
+      },
+      "valid_input_callable": "test_verify_signature_contract.valid_input",
+      "valid_input_predicate": "isinstance(payload, str) and isinstance(sig, str)",
+      "documentation_reference": "services/auth.py::verify_signature docstring, CONTRACT payflow.verify_signature.v1",
+      "known_reproduction_inputs": [
+        {
+          "sig": "",
+          "payload": "{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}",
+          "expected_return": false,
+          "seeded_exception": "IndexError"
+        },
+        {
+          "sig": "v1=not-hex",
+          "payload": "{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}",
+          "expected_return": false,
+          "seeded_exception": "ValueError"
+        },
+        {
+          "sig": "v1=0",
+          "payload": "{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}",
+          "expected_return": false,
+          "seeded_exception": "ValueError"
+        }
+      ]
+    },
+    "image_id": "sha256:100fb74231d50e7858b705878207a02c0fac8c4024e21ac16ae8549fbff00468",
+    "confirmation": {
+      "in_contract_inputs": true,
+      "matching_fresh_runs": 2,
+      "passing_baseline_and_controls": true,
+      "reviewed_assertions_and_invocation": true
+    },
+    "integrity_ok": true,
+    "artifact_sha256": {
+      "test_chaos.py": "95746f3033e3771371a4b3b72e16fe2ad8c3be95ec76d495ef7a4213b98a3dbd",
+      "verify_signature.v1.json": "54019cc0d0b1af01f09ba3112355eae6d1209d01f0a1d2c0b22f69a1f3f2da97",
+      "codescape_pytest_reporter.py": "2a963bac12e11f4499315a4585a985d99969c8e3d14495a30bec632311c622d7"
+    },
+    "engine": "recorded",
+    "baseline": {
+      "pytest": {
+        "phases": [
+          {
+            "node_id": "repo/tests/test_payflow.py::test_valid_signature",
+            "phase": "call",
+            "outcome": "passed"
+          },
+          {
+            "node_id": "repo/tests/test_payflow.py::test_wrong_well_formed_signature",
+            "phase": "call",
+            "outcome": "passed"
+          },
+          {
+            "node_id": "repo/tests/test_payflow.py::test_checkout_calculation",
+            "phase": "call",
+            "outcome": "passed"
+          },
+          {
+            "node_id": "repo/tests/test_payflow.py::test_user_profile_lookup",
+            "phase": "call",
+            "outcome": "passed"
+          }
+        ]
+      },
+      "container_exit_code": 0
+    },
+    "reproductions": [
+      {
+        "pytest": {
+          "phases": [
+            {
+              "node_id": "authored/test_chaos.py::test_malformed_signatures_return_false[]",
+              "phase": "call",
+              "outcome": "failed"
+            },
+            {
+              "node_id": "authored/test_chaos.py::test_malformed_signatures_return_false[v1=not-hex]",
+              "phase": "call",
+              "outcome": "failed"
+            },
+            {
+              "node_id": "authored/test_chaos.py::test_malformed_signatures_return_false[v1=0]",
+              "phase": "call",
+              "outcome": "failed"
+            },
+            {
+              "node_id": "authored/test_chaos.py::test_valid_signature_control",
+              "phase": "call",
+              "outcome": "passed"
+            },
+            {
+              "node_id": "authored/test_chaos.py::test_wrong_signature_control",
+              "phase": "call",
+              "outcome": "passed"
+            },
+            {
+              "node_id": "authored/test_chaos.py::test_empty_hex_signature_control",
+              "phase": "call",
+              "outcome": "passed"
+            },
+            {
+              "node_id": "authored/test_chaos.py::test_out_of_contract_input_control",
+              "phase": "call",
+              "outcome": "passed"
+            }
+          ]
+        },
+        "container_exit_code": 1
+      },
+      {
+        "pytest": {
+          "phases": [
+            {
+              "node_id": "authored/test_chaos.py::test_malformed_signatures_return_false[]",
+              "phase": "call",
+              "outcome": "failed"
+            },
+            {
+              "node_id": "authored/test_chaos.py::test_malformed_signatures_return_false[v1=not-hex]",
+              "phase": "call",
+              "outcome": "failed"
+            },
+            {
+              "node_id": "authored/test_chaos.py::test_malformed_signatures_return_false[v1=0]",
+              "phase": "call",
+              "outcome": "failed"
+            },
+            {
+              "node_id": "authored/test_chaos.py::test_valid_signature_control",
+              "phase": "call",
+              "outcome": "passed"
+            },
+            {
+              "node_id": "authored/test_chaos.py::test_wrong_signature_control",
+              "phase": "call",
+              "outcome": "passed"
+            },
+            {
+              "node_id": "authored/test_chaos.py::test_empty_hex_signature_control",
+              "phase": "call",
+              "outcome": "passed"
+            },
+            {
+              "node_id": "authored/test_chaos.py::test_out_of_contract_input_control",
+              "phase": "call",
+              "outcome": "passed"
+            }
+          ]
+        },
+        "container_exit_code": 1
+      }
+    ]
+  },
+  "test_code": "\"\"\"Reviewed showcase oracle. Execute only in the isolated Docker sandbox.\n\nThe malformed-input test is intentionally RED on the seeded source. It is not\npart of payflow-core/tests and must not be counted as a clean baseline failure.\n\"\"\"\n\nimport hashlib\nimport hmac\n\nimport pytest\nfrom services.auth import verify_signature\n\nCONTRACT_ID = \"payflow.verify_signature.v1\"\nPUBLIC_FIXTURE_KEY = b\"codescape-public-fixture-key\"\n\n\ndef valid_input(payload, sig) -> bool:\n    \"\"\"Explicit contract domain, independently of target annotations.\"\"\"\n    return isinstance(payload, str) and isinstance(sig, str)\n\n\n@pytest.mark.parametrize(\"sig\", [\"\", \"v1=not-hex\", \"v1=0\"])\ndef test_malformed_signatures_return_false(sig: str) -> None:\n    payload = '{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}'\n    assert valid_input(payload, sig)\n    assert verify_signature(payload, sig) is False\n\n\ndef test_valid_signature_control() -> None:\n    payload = \"Unicode payload: \u0928\u092e\u0938\u094d\u0924\u0947\"\n    digest = hmac.new(PUBLIC_FIXTURE_KEY, payload.encode(\"utf-8\"), hashlib.sha256).hexdigest()\n    assert verify_signature(payload, \"v1=\" + digest) is True\n\n\ndef test_wrong_signature_control() -> None:\n    assert verify_signature(\"contract payload\", \"v1=\" + \"00\" * 32) is False\n\n\ndef test_empty_hex_signature_control() -> None:\n    assert verify_signature(\"contract payload\", \"v1=\") is False\n\n\ndef test_out_of_contract_input_control() -> None:\n    # Do not call the target with these inputs and then claim a defect.\n    assert valid_input(None, \"v1=00\") is False\n    assert valid_input(\"payload\", None) is False\n\n",
+  "verification_report": {
+    "source_sha256": "1f0148b81261f9703dc8982b86df5ce8309781f5bce3d2c9c019edb2ca514fe9",
+    "image_id": "sha256:100fb74231d50e7858b705878207a02c0fac8c4024e21ac16ae8549fbff00468",
+    "candidate_sha256": "02251f0f89027d201c82f6aa6c0354d26a0b36c1381a9d67024c5cfc25e4d5d2",
+    "integrity_ok": true,
+    "engine": "recorded",
+    "execution": {
+      "pytest": {
+        "phases": [
+          {
+            "node_id": "repo/tests/test_payflow.py::test_valid_signature",
+            "phase": "call",
+            "outcome": "passed"
+          },
+          {
+            "node_id": "repo/tests/test_payflow.py::test_wrong_well_formed_signature",
+            "phase": "call",
+            "outcome": "passed"
+          },
+          {
+            "node_id": "repo/tests/test_payflow.py::test_checkout_calculation",
+            "phase": "call",
+            "outcome": "passed"
+          },
+          {
+            "node_id": "repo/tests/test_payflow.py::test_user_profile_lookup",
+            "phase": "call",
+            "outcome": "passed"
+          },
+          {
+            "node_id": "authored/test_chaos.py::test_malformed_signatures_return_false[]",
+            "phase": "call",
+            "outcome": "passed"
+          },
+          {
+            "node_id": "authored/test_chaos.py::test_malformed_signatures_return_false[v1=not-hex]",
+            "phase": "call",
+            "outcome": "passed"
+          },
+          {
+            "node_id": "authored/test_chaos.py::test_malformed_signatures_return_false[v1=0]",
+            "phase": "call",
+            "outcome": "passed"
+          },
+          {
+            "node_id": "authored/test_chaos.py::test_valid_signature_control",
+            "phase": "call",
+            "outcome": "passed"
+          },
+          {
+            "node_id": "authored/test_chaos.py::test_wrong_signature_control",
+            "phase": "call",
+            "outcome": "passed"
+          },
+          {
+            "node_id": "authored/test_chaos.py::test_empty_hex_signature_control",
+            "phase": "call",
+            "outcome": "passed"
+          },
+          {
+            "node_id": "authored/test_chaos.py::test_out_of_contract_input_control",
+            "phase": "call",
+            "outcome": "passed"
+          }
+        ]
+      },
+      "container_exit_code": 0
+    }
+  },
+  "verified_at": "2026-12-13 07:21:39.008024+00:00",
+  "unified_diff": "--- a/services/auth.py\n+++ b/services/auth.py\n@@ -29,5 +29,10 @@\n     INTENTIONAL SEEDED DEFECT: the unguarded split/fromhex below violates this\n     contract. Preserve it until CodeScape's isolated patch-verification workflow.\n     \"\"\"\n-    supplied = bytes.fromhex(sig.split(\"v1=\")[1])\n+    prefix, value = sig[:3], sig[3:]\n+    if prefix != \"v1=\" or len(value) != 64:\n+        return False\n+    if any(character not in \"0123456789abcdefABCDEF\" for character in value):\n+        return False\n+    supplied = bytes.fromhex(value)\n     return hmac.compare_digest(signature_digest(payload), supplied)\n",
+  "rationale": "Validate the signature prefix and hex digest before comparing the HMAC.",
+  "replacement_code": "def verify_signature(payload: str, sig: str) -> bool:\n    \"\"\"Return whether sig authenticates payload under the public fixture key.\n\n    CONTRACT payflow.verify_signature.v1: both arguments are strings.\n    Empty and malformed signature strings are valid external inputs and MUST\n    return False, not raise. Valid v1=<64 hex characters> signatures return True\n    only when their HMAC matches payload. Wrong but well-formed signatures return\n    False. Non-string inputs are outside this contract. Unicode payloads are valid.\n\n    INTENTIONAL SEEDED DEFECT: the unguarded split/fromhex below violates this\n    contract. Preserve it until CodeScape's isolated patch-verification workflow.\n    \"\"\"\n    prefix, value = sig[:3], sig[3:]\n    if prefix != \"v1=\" or len(value) != 64:\n        return False\n    if any(character not in \"0123456789abcdefABCDEF\" for character in value):\n        return False\n    supplied = bytes.fromhex(value)\n    return hmac.compare_digest(signature_digest(payload), supplied)",
+  "logs": [
+    [
+      "2026-12-13 07:21:32.653093+00:00",
+      "WARNING: Your kernel does not support swap limit capabilities or the cgroup is not mounted. Memory limited without swap."
+    ],
+    [
+      "2026-12-13 07:21:33.901739+00:00",
+      "....                                                                     [100%]"
+    ],
+    [
+      "2026-12-13 07:21:33.905612+00:00",
+      "4 passed in 0.40s"
+    ],
+    [
+      "2026-12-13 07:21:34.386045+00:00",
+      "WARNING: Your kernel does not support swap limit capabilities or the cgroup is not mounted. Memory limited without swap."
+    ],
+    [
+      "2026-12-13 07:21:35.306124+00:00",
+      "FFF....                                                                  [100%]"
+    ],
+    [
+      "2026-12-13 07:21:35.311512+00:00",
+      "=================================== FAILURES ==================================="
+    ],
+    [
+      "2026-12-13 07:21:35.314877+00:00",
+      "___________________ test_malformed_signatures_return_false[] ___________________"
+    ],
+    [
+      "2026-12-13 07:21:35.318455+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.321819+00:00",
+      "sig = ''"
+    ],
+    [
+      "2026-12-13 07:21:35.325413+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.328655+00:00",
+      "    @pytest.mark.parametrize(\"sig\", [\"\", \"v1=not-hex\", \"v1=0\"])"
+    ],
+    [
+      "2026-12-13 07:21:35.332375+00:00",
+      "    def test_malformed_signatures_return_false(sig: str) -> None:"
+    ],
+    [
+      "2026-12-13 07:21:35.335695+00:00",
+      "        payload = '{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}'"
+    ],
+    [
+      "2026-12-13 07:21:35.339108+00:00",
+      "        assert valid_input(payload, sig)"
+    ],
+    [
+      "2026-12-13 07:21:35.342656+00:00",
+      ">       assert verify_signature(payload, sig) is False"
+    ],
+    [
+      "2026-12-13 07:21:35.346471+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.349785+00:00",
+      "../authored/test_chaos.py:26: "
+    ],
+    [
+      "2026-12-13 07:21:35.353561+00:00",
+      "_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ "
+    ],
+    [
+      "2026-12-13 07:21:35.357046+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.360686+00:00",
+      "payload = '{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}', sig = ''"
+    ],
+    [
+      "2026-12-13 07:21:35.364052+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.367508+00:00",
+      "    def verify_signature(payload: str, sig: str) -> bool:"
+    ],
+    [
+      "2026-12-13 07:21:35.370729+00:00",
+      "        \"\"\"Return whether sig authenticates payload under the public fixture key."
+    ],
+    [
+      "2026-12-13 07:21:35.374236+00:00",
+      "    "
+    ],
+    [
+      "2026-12-13 07:21:35.377309+00:00",
+      "        CONTRACT payflow.verify_signature.v1: both arguments are strings."
+    ],
+    [
+      "2026-12-13 07:21:35.380761+00:00",
+      "        Empty and malformed signature strings are valid external inputs and MUST"
+    ],
+    [
+      "2026-12-13 07:21:35.384477+00:00",
+      "        return False, not raise. Valid v1=<64 hex characters> signatures return True"
+    ],
+    [
+      "2026-12-13 07:21:35.388508+00:00",
+      "        only when their HMAC matches payload. Wrong but well-formed signatures return"
+    ],
+    [
+      "2026-12-13 07:21:35.392557+00:00",
+      "        False. Non-string inputs are outside this contract. Unicode payloads are valid."
+    ],
+    [
+      "2026-12-13 07:21:35.397108+00:00",
+      "    "
+    ],
+    [
+      "2026-12-13 07:21:35.401139+00:00",
+      "        INTENTIONAL SEEDED DEFECT: the unguarded split/fromhex below violates this"
+    ],
+    [
+      "2026-12-13 07:21:35.404717+00:00",
+      "        contract. Preserve it until CodeScape's isolated patch-verification workflow."
+    ],
+    [
+      "2026-12-13 07:21:35.408328+00:00",
+      "        \"\"\""
+    ],
+    [
+      "2026-12-13 07:21:35.411551+00:00",
+      ">       supplied = bytes.fromhex(sig.split(\"v1=\")[1])"
+    ],
+    [
+      "2026-12-13 07:21:35.414622+00:00",
+      "E       IndexError: list index out of range"
+    ],
+    [
+      "2026-12-13 07:21:35.417597+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.420741+00:00",
+      "../repo/services/auth.py:32: IndexError"
+    ],
+    [
+      "2026-12-13 07:21:35.424107+00:00",
+      "______________ test_malformed_signatures_return_false[v1=not-hex] ______________"
+    ],
+    [
+      "2026-12-13 07:21:35.427084+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.430241+00:00",
+      "sig = 'v1=not-hex'"
+    ],
+    [
+      "2026-12-13 07:21:35.433244+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.436653+00:00",
+      "    @pytest.mark.parametrize(\"sig\", [\"\", \"v1=not-hex\", \"v1=0\"])"
+    ],
+    [
+      "2026-12-13 07:21:35.439722+00:00",
+      "    def test_malformed_signatures_return_false(sig: str) -> None:"
+    ],
+    [
+      "2026-12-13 07:21:35.443405+00:00",
+      "        payload = '{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}'"
+    ],
+    [
+      "2026-12-13 07:21:35.446930+00:00",
+      "        assert valid_input(payload, sig)"
+    ],
+    [
+      "2026-12-13 07:21:35.450536+00:00",
+      ">       assert verify_signature(payload, sig) is False"
+    ],
+    [
+      "2026-12-13 07:21:35.453821+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.456984+00:00",
+      "../authored/test_chaos.py:26: "
+    ],
+    [
+      "2026-12-13 07:21:35.460110+00:00",
+      "_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ "
+    ],
+    [
+      "2026-12-13 07:21:35.463276+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.466405+00:00",
+      "payload = '{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}', sig = 'v1=not-hex'"
+    ],
+    [
+      "2026-12-13 07:21:35.469559+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.472816+00:00",
+      "    def verify_signature(payload: str, sig: str) -> bool:"
+    ],
+    [
+      "2026-12-13 07:21:35.475898+00:00",
+      "        \"\"\"Return whether sig authenticates payload under the public fixture key."
+    ],
+    [
+      "2026-12-13 07:21:35.479067+00:00",
+      "    "
+    ],
+    [
+      "2026-12-13 07:21:35.482380+00:00",
+      "        CONTRACT payflow.verify_signature.v1: both arguments are strings."
+    ],
+    [
+      "2026-12-13 07:21:35.485868+00:00",
+      "        Empty and malformed signature strings are valid external inputs and MUST"
+    ],
+    [
+      "2026-12-13 07:21:35.488991+00:00",
+      "        return False, not raise. Valid v1=<64 hex characters> signatures return True"
+    ],
+    [
+      "2026-12-13 07:21:35.492311+00:00",
+      "        only when their HMAC matches payload. Wrong but well-formed signatures return"
+    ],
+    [
+      "2026-12-13 07:21:35.495409+00:00",
+      "        False. Non-string inputs are outside this contract. Unicode payloads are valid."
+    ],
+    [
+      "2026-12-13 07:21:35.498733+00:00",
+      "    "
+    ],
+    [
+      "2026-12-13 07:21:35.501911+00:00",
+      "        INTENTIONAL SEEDED DEFECT: the unguarded split/fromhex below violates this"
+    ],
+    [
+      "2026-12-13 07:21:35.505594+00:00",
+      "        contract. Preserve it until CodeScape's isolated patch-verification workflow."
+    ],
+    [
+      "2026-12-13 07:21:35.508748+00:00",
+      "        \"\"\""
+    ],
+    [
+      "2026-12-13 07:21:35.511988+00:00",
+      ">       supplied = bytes.fromhex(sig.split(\"v1=\")[1])"
+    ],
+    [
+      "2026-12-13 07:21:35.515160+00:00",
+      "E       ValueError: non-hexadecimal number found in fromhex() arg at position 0"
+    ],
+    [
+      "2026-12-13 07:21:35.518339+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.521778+00:00",
+      "../repo/services/auth.py:32: ValueError"
+    ],
+    [
+      "2026-12-13 07:21:35.525015+00:00",
+      "_________________ test_malformed_signatures_return_false[v1=0] _________________"
+    ],
+    [
+      "2026-12-13 07:21:35.528382+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.531598+00:00",
+      "sig = 'v1=0'"
+    ],
+    [
+      "2026-12-13 07:21:35.534830+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.537963+00:00",
+      "    @pytest.mark.parametrize(\"sig\", [\"\", \"v1=not-hex\", \"v1=0\"])"
+    ],
+    [
+      "2026-12-13 07:21:35.541214+00:00",
+      "    def test_malformed_signatures_return_false(sig: str) -> None:"
+    ],
+    [
+      "2026-12-13 07:21:35.544287+00:00",
+      "        payload = '{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}'"
+    ],
+    [
+      "2026-12-13 07:21:35.548117+00:00",
+      "        assert valid_input(payload, sig)"
+    ],
+    [
+      "2026-12-13 07:21:35.551525+00:00",
+      ">       assert verify_signature(payload, sig) is False"
+    ],
+    [
+      "2026-12-13 07:21:35.555088+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.558397+00:00",
+      "../authored/test_chaos.py:26: "
+    ],
+    [
+      "2026-12-13 07:21:35.561942+00:00",
+      "_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ "
+    ],
+    [
+      "2026-12-13 07:21:35.565259+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.568781+00:00",
+      "payload = '{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}', sig = 'v1=0'"
+    ],
+    [
+      "2026-12-13 07:21:35.572137+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.575945+00:00",
+      "    def verify_signature(payload: str, sig: str) -> bool:"
+    ],
+    [
+      "2026-12-13 07:21:35.579031+00:00",
+      "        \"\"\"Return whether sig authenticates payload under the public fixture key."
+    ],
+    [
+      "2026-12-13 07:21:35.582453+00:00",
+      "    "
+    ],
+    [
+      "2026-12-13 07:21:35.585687+00:00",
+      "        CONTRACT payflow.verify_signature.v1: both arguments are strings."
+    ],
+    [
+      "2026-12-13 07:21:35.589159+00:00",
+      "        Empty and malformed signature strings are valid external inputs and MUST"
+    ],
+    [
+      "2026-12-13 07:21:35.593064+00:00",
+      "        return False, not raise. Valid v1=<64 hex characters> signatures return True"
+    ],
+    [
+      "2026-12-13 07:21:35.597542+00:00",
+      "        only when their HMAC matches payload. Wrong but well-formed signatures return"
+    ],
+    [
+      "2026-12-13 07:21:35.601815+00:00",
+      "        False. Non-string inputs are outside this contract. Unicode payloads are valid."
+    ],
+    [
+      "2026-12-13 07:21:35.605502+00:00",
+      "    "
+    ],
+    [
+      "2026-12-13 07:21:35.609192+00:00",
+      "        INTENTIONAL SEEDED DEFECT: the unguarded split/fromhex below violates this"
+    ],
+    [
+      "2026-12-13 07:21:35.612561+00:00",
+      "        contract. Preserve it until CodeScape's isolated patch-verification workflow."
+    ],
+    [
+      "2026-12-13 07:21:35.615875+00:00",
+      "        \"\"\""
+    ],
+    [
+      "2026-12-13 07:21:35.619072+00:00",
+      ">       supplied = bytes.fromhex(sig.split(\"v1=\")[1])"
+    ],
+    [
+      "2026-12-13 07:21:35.622565+00:00",
+      "E       ValueError: non-hexadecimal number found in fromhex() arg at position 1"
+    ],
+    [
+      "2026-12-13 07:21:35.626045+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:35.629542+00:00",
+      "../repo/services/auth.py:32: ValueError"
+    ],
+    [
+      "2026-12-13 07:21:35.632854+00:00",
+      "=========================== short test summary info ============================"
+    ],
+    [
+      "2026-12-13 07:21:35.636972+00:00",
+      "FAILED ../authored/test_chaos.py::test_malformed_signatures_return_false[] - ..."
+    ],
+    [
+      "2026-12-13 07:21:35.640704+00:00",
+      "FAILED ../authored/test_chaos.py::test_malformed_signatures_return_false[v1=not-hex]"
+    ],
+    [
+      "2026-12-13 07:21:35.644471+00:00",
+      "FAILED ../authored/test_chaos.py::test_malformed_signatures_return_false[v1=0]"
+    ],
+    [
+      "2026-12-13 07:21:35.779498+00:00",
+      "WARNING: Your kernel does not support swap limit capabilities or the cgroup is not mounted. Memory limited without swap."
+    ],
+    [
+      "2026-12-13 07:21:36.742693+00:00",
+      "FFF....                                                                  [100%]"
+    ],
+    [
+      "2026-12-13 07:21:36.752326+00:00",
+      "=================================== FAILURES ==================================="
+    ],
+    [
+      "2026-12-13 07:21:36.755722+00:00",
+      "___________________ test_malformed_signatures_return_false[] ___________________"
+    ],
+    [
+      "2026-12-13 07:21:36.758704+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.761721+00:00",
+      "sig = ''"
+    ],
+    [
+      "2026-12-13 07:21:36.764764+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.768027+00:00",
+      "    @pytest.mark.parametrize(\"sig\", [\"\", \"v1=not-hex\", \"v1=0\"])"
+    ],
+    [
+      "2026-12-13 07:21:36.771039+00:00",
+      "    def test_malformed_signatures_return_false(sig: str) -> None:"
+    ],
+    [
+      "2026-12-13 07:21:36.774311+00:00",
+      "        payload = '{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}'"
+    ],
+    [
+      "2026-12-13 07:21:36.777718+00:00",
+      "        assert valid_input(payload, sig)"
+    ],
+    [
+      "2026-12-13 07:21:36.780817+00:00",
+      ">       assert verify_signature(payload, sig) is False"
+    ],
+    [
+      "2026-12-13 07:21:36.784351+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.787826+00:00",
+      "../authored/test_chaos.py:26: "
+    ],
+    [
+      "2026-12-13 07:21:36.791187+00:00",
+      "_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ "
+    ],
+    [
+      "2026-12-13 07:21:36.794398+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.797809+00:00",
+      "payload = '{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}', sig = ''"
+    ],
+    [
+      "2026-12-13 07:21:36.801000+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.804387+00:00",
+      "    def verify_signature(payload: str, sig: str) -> bool:"
+    ],
+    [
+      "2026-12-13 07:21:36.807721+00:00",
+      "        \"\"\"Return whether sig authenticates payload under the public fixture key."
+    ],
+    [
+      "2026-12-13 07:21:36.810837+00:00",
+      "    "
+    ],
+    [
+      "2026-12-13 07:21:36.813700+00:00",
+      "        CONTRACT payflow.verify_signature.v1: both arguments are strings."
+    ],
+    [
+      "2026-12-13 07:21:36.816898+00:00",
+      "        Empty and malformed signature strings are valid external inputs and MUST"
+    ],
+    [
+      "2026-12-13 07:21:36.820345+00:00",
+      "        return False, not raise. Valid v1=<64 hex characters> signatures return True"
+    ],
+    [
+      "2026-12-13 07:21:36.823627+00:00",
+      "        only when their HMAC matches payload. Wrong but well-formed signatures return"
+    ],
+    [
+      "2026-12-13 07:21:36.826874+00:00",
+      "        False. Non-string inputs are outside this contract. Unicode payloads are valid."
+    ],
+    [
+      "2026-12-13 07:21:36.829814+00:00",
+      "    "
+    ],
+    [
+      "2026-12-13 07:21:36.832718+00:00",
+      "        INTENTIONAL SEEDED DEFECT: the unguarded split/fromhex below violates this"
+    ],
+    [
+      "2026-12-13 07:21:36.835497+00:00",
+      "        contract. Preserve it until CodeScape's isolated patch-verification workflow."
+    ],
+    [
+      "2026-12-13 07:21:36.838242+00:00",
+      "        \"\"\""
+    ],
+    [
+      "2026-12-13 07:21:36.840903+00:00",
+      ">       supplied = bytes.fromhex(sig.split(\"v1=\")[1])"
+    ],
+    [
+      "2026-12-13 07:21:36.843613+00:00",
+      "E       IndexError: list index out of range"
+    ],
+    [
+      "2026-12-13 07:21:36.846418+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.849071+00:00",
+      "../repo/services/auth.py:32: IndexError"
+    ],
+    [
+      "2026-12-13 07:21:36.851751+00:00",
+      "______________ test_malformed_signatures_return_false[v1=not-hex] ______________"
+    ],
+    [
+      "2026-12-13 07:21:36.854622+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.857320+00:00",
+      "sig = 'v1=not-hex'"
+    ],
+    [
+      "2026-12-13 07:21:36.860181+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.862883+00:00",
+      "    @pytest.mark.parametrize(\"sig\", [\"\", \"v1=not-hex\", \"v1=0\"])"
+    ],
+    [
+      "2026-12-13 07:21:36.866047+00:00",
+      "    def test_malformed_signatures_return_false(sig: str) -> None:"
+    ],
+    [
+      "2026-12-13 07:21:36.869070+00:00",
+      "        payload = '{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}'"
+    ],
+    [
+      "2026-12-13 07:21:36.872220+00:00",
+      "        assert valid_input(payload, sig)"
+    ],
+    [
+      "2026-12-13 07:21:36.875286+00:00",
+      ">       assert verify_signature(payload, sig) is False"
+    ],
+    [
+      "2026-12-13 07:21:36.878217+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.881432+00:00",
+      "../authored/test_chaos.py:26: "
+    ],
+    [
+      "2026-12-13 07:21:36.884382+00:00",
+      "_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ "
+    ],
+    [
+      "2026-12-13 07:21:36.887355+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.890394+00:00",
+      "payload = '{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}', sig = 'v1=not-hex'"
+    ],
+    [
+      "2026-12-13 07:21:36.893298+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.896422+00:00",
+      "    def verify_signature(payload: str, sig: str) -> bool:"
+    ],
+    [
+      "2026-12-13 07:21:36.899314+00:00",
+      "        \"\"\"Return whether sig authenticates payload under the public fixture key."
+    ],
+    [
+      "2026-12-13 07:21:36.902254+00:00",
+      "    "
+    ],
+    [
+      "2026-12-13 07:21:36.905161+00:00",
+      "        CONTRACT payflow.verify_signature.v1: both arguments are strings."
+    ],
+    [
+      "2026-12-13 07:21:36.908379+00:00",
+      "        Empty and malformed signature strings are valid external inputs and MUST"
+    ],
+    [
+      "2026-12-13 07:21:36.911257+00:00",
+      "        return False, not raise. Valid v1=<64 hex characters> signatures return True"
+    ],
+    [
+      "2026-12-13 07:21:36.914323+00:00",
+      "        only when their HMAC matches payload. Wrong but well-formed signatures return"
+    ],
+    [
+      "2026-12-13 07:21:36.917320+00:00",
+      "        False. Non-string inputs are outside this contract. Unicode payloads are valid."
+    ],
+    [
+      "2026-12-13 07:21:36.920269+00:00",
+      "    "
+    ],
+    [
+      "2026-12-13 07:21:36.923371+00:00",
+      "        INTENTIONAL SEEDED DEFECT: the unguarded split/fromhex below violates this"
+    ],
+    [
+      "2026-12-13 07:21:36.926359+00:00",
+      "        contract. Preserve it until CodeScape's isolated patch-verification workflow."
+    ],
+    [
+      "2026-12-13 07:21:36.929487+00:00",
+      "        \"\"\""
+    ],
+    [
+      "2026-12-13 07:21:36.932719+00:00",
+      ">       supplied = bytes.fromhex(sig.split(\"v1=\")[1])"
+    ],
+    [
+      "2026-12-13 07:21:36.935813+00:00",
+      "E       ValueError: non-hexadecimal number found in fromhex() arg at position 0"
+    ],
+    [
+      "2026-12-13 07:21:36.938739+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.941567+00:00",
+      "../repo/services/auth.py:32: ValueError"
+    ],
+    [
+      "2026-12-13 07:21:36.944693+00:00",
+      "_________________ test_malformed_signatures_return_false[v1=0] _________________"
+    ],
+    [
+      "2026-12-13 07:21:36.947612+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.950680+00:00",
+      "sig = 'v1=0'"
+    ],
+    [
+      "2026-12-13 07:21:36.953585+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.956735+00:00",
+      "    @pytest.mark.parametrize(\"sig\", [\"\", \"v1=not-hex\", \"v1=0\"])"
+    ],
+    [
+      "2026-12-13 07:21:36.959688+00:00",
+      "    def test_malformed_signatures_return_false(sig: str) -> None:"
+    ],
+    [
+      "2026-12-13 07:21:36.962682+00:00",
+      "        payload = '{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}'"
+    ],
+    [
+      "2026-12-13 07:21:36.965534+00:00",
+      "        assert valid_input(payload, sig)"
+    ],
+    [
+      "2026-12-13 07:21:36.968408+00:00",
+      ">       assert verify_signature(payload, sig) is False"
+    ],
+    [
+      "2026-12-13 07:21:36.971582+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.974510+00:00",
+      "../authored/test_chaos.py:26: "
+    ],
+    [
+      "2026-12-13 07:21:36.977644+00:00",
+      "_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ "
+    ],
+    [
+      "2026-12-13 07:21:36.980658+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.983789+00:00",
+      "payload = '{\"type\":\"payment.completed\",\"id\":\"evt_contract\"}', sig = 'v1=0'"
+    ],
+    [
+      "2026-12-13 07:21:36.986656+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:36.989592+00:00",
+      "    def verify_signature(payload: str, sig: str) -> bool:"
+    ],
+    [
+      "2026-12-13 07:21:36.992528+00:00",
+      "        \"\"\"Return whether sig authenticates payload under the public fixture key."
+    ],
+    [
+      "2026-12-13 07:21:36.995349+00:00",
+      "    "
+    ],
+    [
+      "2026-12-13 07:21:36.998336+00:00",
+      "        CONTRACT payflow.verify_signature.v1: both arguments are strings."
+    ],
+    [
+      "2026-12-13 07:21:37.001442+00:00",
+      "        Empty and malformed signature strings are valid external inputs and MUST"
+    ],
+    [
+      "2026-12-13 07:21:37.004425+00:00",
+      "        return False, not raise. Valid v1=<64 hex characters> signatures return True"
+    ],
+    [
+      "2026-12-13 07:21:37.007525+00:00",
+      "        only when their HMAC matches payload. Wrong but well-formed signatures return"
+    ],
+    [
+      "2026-12-13 07:21:37.011770+00:00",
+      "        False. Non-string inputs are outside this contract. Unicode payloads are valid."
+    ],
+    [
+      "2026-12-13 07:21:37.016859+00:00",
+      "    "
+    ],
+    [
+      "2026-12-13 07:21:37.020885+00:00",
+      "        INTENTIONAL SEEDED DEFECT: the unguarded split/fromhex below violates this"
+    ],
+    [
+      "2026-12-13 07:21:37.025205+00:00",
+      "        contract. Preserve it until CodeScape's isolated patch-verification workflow."
+    ],
+    [
+      "2026-12-13 07:21:37.029774+00:00",
+      "        \"\"\""
+    ],
+    [
+      "2026-12-13 07:21:37.033624+00:00",
+      ">       supplied = bytes.fromhex(sig.split(\"v1=\")[1])"
+    ],
+    [
+      "2026-12-13 07:21:37.037417+00:00",
+      "E       ValueError: non-hexadecimal number found in fromhex() arg at position 1"
+    ],
+    [
+      "2026-12-13 07:21:37.040590+00:00",
+      ""
+    ],
+    [
+      "2026-12-13 07:21:37.043433+00:00",
+      "../repo/services/auth.py:32: ValueError"
+    ],
+    [
+      "2026-12-13 07:21:37.046396+00:00",
+      "=========================== short test summary info ============================"
+    ],
+    [
+      "2026-12-13 07:21:37.049299+00:00",
+      "FAILED ../authored/test_chaos.py::test_malformed_signatures_return_false[] - ..."
+    ],
+    [
+      "2026-12-13 07:21:37.052021+00:00",
+      "FAILED ../authored/test_chaos.py::test_malformed_signatures_return_false[v1=not-hex]"
+    ],
+    [
+      "2026-12-13 07:21:37.054861+00:00",
+      "FAILED ../authored/test_chaos.py::test_malformed_signatures_return_false[v1=0]"
+    ]
+  ],
+  "started_at": "2026-12-13 07:21:32.263313+00:00",
+  "finished_at": "2026-12-13 07:21:37.064555+00:00"
+}

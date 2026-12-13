@@ -36,31 +36,37 @@ async def _persist_graph(source: str | None, db: AsyncSession, settings: Setting
     try:
         graph = await asyncio.to_thread(analyze_snapshot, snapshot.path, import_root)
         async with db.begin():
-            repo = Repo(
-                name=snapshot.name, local_path=str(snapshot.path), source_url=snapshot.source_url,
-                commit_sha=snapshot.commit_sha, source_sha256=snapshot.source_sha256,
-                embedding_status=embedding_status,
-            )
-            db.add(repo)
-            await db.flush()
-            nodes = [Node(repo_id=repo.id, **asdict(symbol)) for symbol in graph.symbols]
-            db.add_all(nodes)
-            await db.flush()
-            await asyncio.to_thread(graph.resolve_references)
-            edges = [
-                {
-                    "repo_id": repo.id, "src_node_id": nodes[edge.source].id,
-                    "dst_node_id": nodes[edge.destination].id if edge.destination is not None else None,
-                    "kind": edge.kind, "confidence": edge.confidence,
-                    "call_site_line": edge.line, "raw_callee_expr": edge.expression,
-                }
-                for edge in graph.references
-            ]
-            for offset in range(0, len(edges), 1_000):
-                await db.execute(insert(Edge), edges[offset:offset + 1_000])
+            repo = await store_graph(snapshot, graph, db, embedding_status)
     except Exception:
         await asyncio.to_thread(discard_snapshot, snapshot.path, settings.REPOS_STORAGE_PATH)
         raise
+    return repo
+
+
+async def store_graph(snapshot, graph, db: AsyncSession, embedding_status: str) -> Repo:
+    """Insert a parsed snapshot inside the caller's transaction."""
+    repo = Repo(
+        name=snapshot.name, local_path=str(snapshot.path), source_url=snapshot.source_url,
+        commit_sha=snapshot.commit_sha, source_sha256=snapshot.source_sha256,
+        embedding_status=embedding_status,
+    )
+    db.add(repo)
+    await db.flush()
+    nodes = [Node(repo_id=repo.id, **asdict(symbol)) for symbol in graph.symbols]
+    db.add_all(nodes)
+    await db.flush()
+    await asyncio.to_thread(graph.resolve_references)
+    edges = [
+        {
+            "repo_id": repo.id, "src_node_id": nodes[edge.source].id,
+            "dst_node_id": nodes[edge.destination].id if edge.destination is not None else None,
+            "kind": edge.kind, "confidence": edge.confidence,
+            "call_site_line": edge.line, "raw_callee_expr": edge.expression,
+        }
+        for edge in graph.references
+    ]
+    for offset in range(0, len(edges), 1_000):
+        await db.execute(insert(Edge), edges[offset:offset + 1_000])
     return repo
 
 
