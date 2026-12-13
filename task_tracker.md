@@ -148,14 +148,22 @@
 
 | # | Task | Owner | Status | Notes |
 |---|---|---|---|---|
-| 6.1 | `src/services/api.ts` & `src/services/ws.ts` — REST client and throttled WebSocket stream manager | Yadhu | `[ ]` | |
-| 6.2 | `src/components/HUD/TopBar.tsx` — Repo selector, Demo badge, confidence legend, Graph-RAG search input | Yadhu | `[ ]` | Triggers search + 3D camera flight |
-| 6.3 | `src/components/HUD/LeftFileRail.tsx` — Collapsible file/class/function tree + unresolved edge visibility toggle | Yadhu | `[ ]` | |
-| 6.4 | `src/components/HUD/RightInspector.tsx` — Symbol metadata, complexity & route badges, read-only Monaco source view | Yadhu | `[ ]` | Includes "Simulate Blast Radius" & "Run Chaos Experiment" buttons |
-| 6.5 | `RightInspector.tsx` — Blast Radius results view (hop depth tree, impacted entrypoints, `unresolved_touch_count` note) | Yadhu | `[ ]` | |
-| 6.6 | `src/components/HUD/BottomTerminal.tsx` — Collapsible log console + canonical triage classification banner | Yadhu | `[ ]` | Displays all canonical outcomes and evidence rationale; unlocks patch drafting only for eligible confirmed defects. |
-| 6.7 | `src/components/HUD/DiffReviewModal.tsx` — Side-by-side Monaco `DiffEditor`, "Verify Patch", and "Export `.patch`" | Yadhu | `[ ]` | Transitions node from crimson to emerald (`VERIFIED BY EXECUTION`) |
-| 6.8 | `src/App.tsx` — Assemble full HUD layout over 3D WebGL viewport | Yadhu | `[ ]` | Milestone 6 Verification |
+| 6.1 | `src/api.ts` & `src/services/ws.ts` — REST client and throttled WebSocket stream manager | Yadhu | `[x]` | REST client reused. WebSocket client reconnects with the last accepted sequence and suppresses duplicates. |
+| 6.2 | `src/main.tsx` toolbar — Repo selector, Demo badge, confidence legend, Graph-RAG search input | Yadhu | `[x]` | Repository controls, API-backed demo status, confidence legend and search in the toolbar. |
+| 6.3 | `src/components/HUD/LeftFileRail.tsx` — Collapsible file/class/function tree + unresolved edge visibility toggle | Yadhu | `[x]` | Directory, file and class navigation with symbol filters and an unresolved-call toggle. |
+| 6.4 | `src/Inspector.tsx` — Symbol metadata, complexity & route badges, read-only Monaco source view | Yadhu | `[x]` | Metadata and source inspection wired to blast-radius analysis and reviewed regression actions. |
+| 6.5 | `src/Inspector.tsx` — Blast Radius results view (hop depth tree, impacted entrypoints, `unresolved_touch_count` note) | Yadhu | `[x]` | Application and test callers, confirmed entrypoints and unresolved-call completeness. |
+| 6.6 | `src/CheckoutReview.tsx` terminal — Collapsible log console + canonical triage classification banner | Yadhu | `[x]` | Collapsible terminal with batched logs, classification rationale and reviewed patch eligibility. |
+| 6.7 | `src/components/HUD/DiffReviewModal.tsx` — Side-by-side Monaco `DiffEditor`, "Verify Patch", and "Export `.patch`" | Yadhu | `[x]` | Side-by-side Monaco review, sandbox verification and verified patch export. |
+| 6.8 | `src/main.tsx` — Assemble full HUD layout over 3D WebGL viewport | Yadhu | `[x]` | Verified the reviewed workflow in the browser against Ubuntu WSL and Docker. |
+
+---
+
+### Phase 6 verification evidence — 2026-12-07
+
+- The production build and five frontend regression tests passed, including cursor reconnect and duplicate replay suppression. The WSL backend suite ran 46 tests with 12 skips.
+- A browser walkthrough on Ubuntu WSL verified file filtering, search, source, the two-hop Stripe impact, live sandbox logs, reviewed patch drafting, and Monaco diff review. All 11 selected tests passed in a fresh container. The exported patch matched the reviewed unified diff.
+- The HUD starts the bundled reviewed cases. The existing API's generated-test mode remains outside the HUD.
 
 ---
 
@@ -384,7 +392,7 @@ Eight of the nine selected sites matched. The call at `tests/test_legacy.py:18` 
 | Phase 3 (Engine 2 & 3: Graph-RAG & Blast Radius) | Yadhu | 8 | 8 | `[x]` Done |
 | Phase 4 (Engine 4 & 5: Chaos Sandbox & Patch Loop) | Yadhu | 12 | 12 | `[x]` Core complete on WSL. Native Windows verification remains in 4.13. |
 | Phase 5 (Frontend 3D Canvas & Zustand Store) | Yadhu | 9 | 9 | `[x]` Done |
-| Phase 6 (HUD Panels, WS Telemetry & Monaco Diff) | Yadhu | 8 | 0 | `[ ]` Not Started |
+| Phase 6 (HUD Panels, WS Telemetry & Monaco Diff) | Yadhu | 8 | 8 | `[x]` Reviewed workflow verified |
 | Phase 7 (`--demo` Mode, Metrics & E2E Testing) | Yadhu | 11 | 0 | `[ ]` Not Started |
 | **Original Parent Work Packages (including pre-coding)** | **Yadhu** | **88** | **66** | `[~]` In Progress |
 | Original supplementary packages | Yadhu | 5 | 3 | `[~]` In Progress (1.15, 2.10 and 3.9 complete) |

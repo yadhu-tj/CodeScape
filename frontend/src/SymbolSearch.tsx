@@ -68,7 +68,10 @@ export function SymbolSearch({ repoId, onResult, onSelect }: {
       {pending && <p className="muted">Searching…</p>}
       {error && <p role="alert">{error}</p>}
       {result && <>
-        <h3>{modes[result.search_mode]}</h3>
+        <div className="search-results-heading">
+          <h3>{modes[result.search_mode]}</h3>
+          <button onClick={() => setResult(null)}>Dismiss results</button>
+        </div>
         <p className="muted">{result.explanation}</p>
         {result.anchor_node ? <ul className="symbol-list">
           {[result.anchor_node, ...result.secondary_matches].map((node, index) => <li key={node.id}>

@@ -52,6 +52,7 @@ export interface NodeDetail extends GraphNode {
   unresolved_calls: GraphEdge[];
   checkout_case: boolean;
   signature_case: boolean;
+  reviewed_baseline?: string | null;
 }
 
 export interface RepositoryGraph {
@@ -98,6 +99,7 @@ export interface PatchProposal {
   id: number;
   status: "proposed" | "verified" | "failed";
   unified_diff: string;
+  replacement_code: string;
   rationale: string;
   verification_report: {
     infrastructure_error?: string;
@@ -113,6 +115,7 @@ export interface ChaosRunReport {
   status: "queued" | "running" | "completed" | "failed";
   classification: RunClassification | null;
   test_code: string | null;
+  blamed_node_id?: number | null;
   report: {
     baseline?: SandboxEvidence;
     reproductions?: SandboxEvidence[];

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Editor, { loader } from "@monaco-editor/react";
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import "monaco-editor/esm/vs/basic-languages/python/python.contribution";
@@ -8,6 +8,44 @@ import type { NodeDetail } from "./types/codescape";
 
 window.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
+
+export function SourceDiff({ original, modified }: { original: string; modified: string }) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const originalModel = monaco.editor.createModel(original, "python");
+    const modifiedModel = monaco.editor.createModel(modified, "python");
+    const diffEditor = monaco.editor.createDiffEditor(container, {
+      theme: "vs-dark",
+      readOnly: true,
+      originalEditable: false,
+      renderSideBySide: true,
+      useInlineViewWhenSpaceIsLimited: false,
+      automaticLayout: true,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+    });
+    let cancelled = false;
+    const frame = requestAnimationFrame(() => {
+      if (!cancelled) {
+        diffEditor.setModel({ original: originalModel, modified: modifiedModel });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      diffEditor.dispose();
+      originalModel.dispose();
+      modifiedModel.dispose();
+    };
+  }, [original, modified]);
+
+  return <div ref={containerRef} style={{ height: "min(48vh, 410px)", width: "100%" }} />;
+}
 
 export default function SourceEditor({ node, sourceLine }: { node: NodeDetail; sourceLine: number | null }) {
   const [editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);

@@ -10,14 +10,14 @@ if __package__ == "backend.routes":
     from ..services.blast_radius_service import MAX_BLAST_RADIUS_DEPTH, BlastRadiusTimeout, compute_blast_radius
     from ..services.checkout_demo_service import CheckoutCaseUnavailable, start_checkout_run, supports_checkout_case
     from ..services.graph_context import get_call_context, get_node
-    from ..services.triage_service import ChaosRequest, process_run, supports_signature_case
+    from ..services.triage_service import ChaosRequest, process_run, reviewed_baseline, supports_signature_case
 else:
     from models import ChaosRun, Repo
     from schemas.common import api_response
     from services.blast_radius_service import MAX_BLAST_RADIUS_DEPTH, BlastRadiusTimeout, compute_blast_radius
     from services.checkout_demo_service import CheckoutCaseUnavailable, start_checkout_run, supports_checkout_case
     from services.graph_context import get_call_context, get_node
-    from services.triage_service import ChaosRequest, process_run, supports_signature_case
+    from services.triage_service import ChaosRequest, process_run, reviewed_baseline, supports_signature_case
 
 from .dependencies import DatabaseId, session
 
@@ -34,7 +34,11 @@ async def inspect_node(node_id: DatabaseId, request: Request, db: AsyncSession =
     source_hash = await db.scalar(select(Repo.source_sha256).where(Repo.id == node["repo_id"]))
     checkout_case = not request.app.state.settings.DEMO_MODE and supports_checkout_case(node, source_hash)
     signature_case = not request.app.state.settings.DEMO_MODE and supports_signature_case(node, source_hash)
-    return api_response({**node, **calls, "checkout_case": checkout_case, "signature_case": signature_case})
+    baseline = None if request.app.state.settings.DEMO_MODE else reviewed_baseline(node, source_hash)
+    return api_response({
+        **node, **calls, "checkout_case": checkout_case, "signature_case": signature_case,
+        "reviewed_baseline": baseline,
+    })
 
 
 @router.get("/{node_id}/blast-radius")
@@ -65,12 +69,17 @@ async def create_chaos_run(
         raise HTTPException(404, "Node not found")
     repo = await db.get(Repo, node["repo_id"])
     signature_case = supports_signature_case(node, repo.source_sha256)
+    baseline = reviewed_baseline(node, repo.source_sha256)
+    if options is None and baseline:
+        options = ChaosRequest(mode="reviewed_baseline")
     if options is not None or signature_case:
         options = options or ChaosRequest()
         if settings.DEMO_MODE or node["kind"] not in ("function", "method", "route") or not repo.source_sha256:
             raise HTTPException(409, "Live runs require an ingested function in live mode.")
         if options.mode == "reviewed" and (not signature_case or options.import_root != "."):
             raise HTTPException(409, "The selected source and import root do not match the reviewed contract.")
+        if options.mode == "reviewed_baseline" and (not baseline or options.import_root != "."):
+            raise HTTPException(409, "The selected symbol and import root have no reviewed baseline.")
         if options.mode == "generated" and (settings.AI_PROVIDER != "gemini" or not settings.GEMINI_API_KEY):
             raise HTTPException(409, "Generated tests require a configured Gemini provider.")
         queued = ChaosRun(repo_id=repo.id, node_id=node_id, status="queued")

@@ -51,8 +51,22 @@ EXPECTED_FAILURES = {
 ORACLE_IDS = set(EXPECTED_FAILURES) | {ORACLE_PREFIX + name for name in CONTRACT["negative_controls"]}
 
 
+REVIEWED_BASELINES = {
+    ("services/auth.py", "services.auth.sign_payload"): "test_valid_signature",
+    ("services/checkout.py", "services.checkout.CheckoutService.charge"): "test_checkout_calculation",
+    ("routes/users.py", "routes.users.profile"): "test_user_profile_lookup",
+    ("services/users.py", "services.users.get_user"): "test_user_profile_lookup",
+}
+
+
+def reviewed_baseline(node: dict, source_hash: str | None) -> str | None:
+    if source_hash != REVIEWED_SNAPSHOT or node["kind"] != "function":
+        return None
+    return REVIEWED_BASELINES.get((node["file_path"], node["qualified_name"]))
+
+
 class ChaosRequest(BaseModel):
-    mode: Literal["reviewed", "generated"] = "reviewed"
+    mode: Literal["reviewed", "reviewed_baseline", "generated"] = "reviewed"
     import_root: Literal[".", "src"] = "."
 
 
@@ -74,7 +88,7 @@ def validate_test(code: bytes) -> None:
 
 
 @contextmanager
-def stage(repo: Repo, settings, code: bytes, evidence: dict):
+def stage(repo: Repo, settings, code: bytes | None, evidence: dict):
     repo_path = Path(repo.local_path)
     workspace = settings.EPHEMERAL_RUNS_PATH
     workspace.mkdir(parents=True, exist_ok=True)
@@ -83,12 +97,13 @@ def stage(repo: Repo, settings, code: bytes, evidence: dict):
         assets = root / "authored"
         assets.mkdir(mode=0o755)
         files = {
-            CHAOS_FILE: code,
             REPORTER_FILE: (BACKEND_DIR / "test_harness" / "ig1" / REPORTER_FILE).read_bytes(),
         }
+        if code is not None:
+            files[CHAOS_FILE] = code
         if evidence["mode"] == "reviewed":
             files[CONTRACT_FILE.name] = CONTRACT_FILE.read_bytes()
-            if sha(code) != CONTRACT["oracle_sha256"] or json.loads(files[CONTRACT_FILE.name]) != CONTRACT:
+            if code is None or sha(code) != CONTRACT["oracle_sha256"] or json.loads(files[CONTRACT_FILE.name]) != CONTRACT:
                 raise SandboxSetupError("The test or contract differs from the reviewed fixture.")
         for name, data in files.items():
             path = assets / name
@@ -205,7 +220,7 @@ def execute(repo, node, code, evidence, settings, on_log, *, file_functions=()):
             def run(paths):
                 result = run_sandbox(
                     docker, image, source, assets, paths, settings.SANDBOX_TIMEOUT_SECONDS,
-                    import_root=options.import_root, on_log=on_log, load_conftest=not reviewed,
+                    import_root=options.import_root, on_log=on_log, load_conftest=options.mode == "generated",
                 )
                 if result.get("pytest") and (
                     result["pytest"].get("dependency_manifest_sha256") != evidence["dependency_manifest_sha256"]
@@ -213,6 +228,18 @@ def execute(repo, node, code, evidence, settings, on_log, *, file_functions=()):
                 ):
                     raise SandboxSetupError("The image does not match the reviewed Python 3.11 dependency setup.")
                 return result
+
+            if options.mode == "reviewed_baseline":
+                test_name = reviewed_baseline(node, repo.source_sha256)
+                if test_name is None:
+                    raise SandboxSetupError("The selected symbol has no reviewed regression test.")
+                test_id = f"repo/tests/test_payflow.py::{test_name}"
+                evidence["baseline_test_ids"] = [test_id]
+                evidence["baseline"] = run([f"/workspace/{test_id}"])
+                outcome, _ = validate_suite(evidence["baseline"], {test_id})
+                if outcome == "setup":
+                    return "failed", "SETUP_FAILURE", False
+                return "completed", "PASSED" if outcome == "passed" else "BEHAVIORAL_ANOMALY", False
 
             evidence["baseline"] = run([BASELINE_PATH])
             outcome, calls = validate_suite(evidence["baseline"], BASELINE_IDS if reviewed else None)
@@ -305,7 +332,7 @@ async def process_run(run_id, options, settings, database, broker):
         await broker.publish(run_id, "chaos_test_started", {"node_id": node["id"], "mode": options.mode})
         if options.mode == "reviewed":
             code = (CONTRACT_DIR / CONTRACT["oracle_file"]).read_bytes().decode("utf-8")
-        else:
+        elif options.mode == "generated":
             provider = GeminiProvider(settings)
             try:
                 fields = ("qualified_name", "file_path", "signature", "docstring", "body_text")
@@ -313,10 +340,12 @@ async def process_run(run_id, options, settings, database, broker):
                 code = await provider.generate_chaos_test(target, calls["callees"][:20])
             finally:
                 await provider.close()
-        validate_test(code.encode("utf-8"))
+        test_bytes = code.encode("utf-8") if code is not None else None
+        if test_bytes is not None:
+            validate_test(test_bytes)
         status, classification, implicated = await run_with_logs(
             broker, run_id, lambda log: execute(
-                repo, node, code.encode("utf-8"), evidence, settings, log, file_functions=file_functions,
+                repo, node, test_bytes, evidence, settings, log, file_functions=file_functions,
             ),
         )
     except SyntaxError as error:

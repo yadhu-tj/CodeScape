@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
-import { api, apiUrl } from "./api";
+import { createPortal } from "react-dom";
+import { api, ApiError, apiUrl } from "./api";
+import { DiffReviewModal } from "./components/HUD/DiffReviewModal";
+import { waitForRunResult } from "./services/runResult";
+import { streamRun, type StreamStatus } from "./services/ws";
 import { useHudStore, type HudStore } from "./store/useHudStore";
-import type { PatchProposal, ChaosRunReport, SandboxEvidence } from "./types/codescape";
+import type { PatchProposal, ChaosRunReport, NodeDetail, RunClassification, SandboxEvidence } from "./types/codescape";
 
 function Evidence({ title, evidence }: { title: string; evidence: SandboxEvidence }) {
   const calls = evidence.pytest?.phases.filter(({ phase }) => phase === "call") ?? [];
@@ -17,23 +21,49 @@ function Evidence({ title, evidence }: { title: string; evidence: SandboxEvidenc
   </details>;
 }
 
-export function CheckoutReview({ store, nodeId, signatureCase }: {
-  store: HudStore; nodeId: number; signatureCase: boolean;
+const rationale: Record<RunClassification, string> = {
+  INVALID_GENERATION: "The test failed validation before execution.",
+  SETUP_FAILURE: "The sandbox could not establish a valid test baseline or collect the case.",
+  SIGNATURE_MISMATCH: "The test invocation did not match the target signature.",
+  CONFIRMED_DEFECT: "The reviewed assertions failed across fresh runs with a passing baseline.",
+  LOW_CONFIDENCE_DEFECT: "Execution found a failure in repository code that needs further evidence.",
+  BEHAVIORAL_ANOMALY: "Execution observed unexpected behavior without confirmed attribution.",
+  TIMEOUT: "Sandbox execution exceeded its time limit.",
+  PASSED: "The selected test completed successfully.",
+};
+
+export function CheckoutReview({ store, node, terminal }: {
+  store: HudStore; node: NodeDetail; terminal: HTMLElement | null;
 }) {
+  const { id: nodeId, signature_case: signatureCase } = node;
+  const logs = useHudStore(store, (state) => state.logLines);
+  const [open, setOpen] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [streamStatus, setStreamStatus] = useState<StreamStatus | null>(null);
+  const [reconnectingResult, setReconnectingResult] = useState(false);
+  const stopStream = useRef<(() => void) | null>(null);
   const run = useHudStore(store, (state) => state.run);
   const patch = useHudStore(store, (state) => state.patch);
   const [operation, setOperation] = useState<"running" | "drafting" | "verifying" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const activeRun = useRef<AbortController | null>(null);
-  useEffect(() => () => activeRun.current?.abort(), []);
+  useEffect(() => () => {
+    activeRun.current?.abort();
+    stopStream.current?.();
+  }, []);
   const validation = run?.report?.validation_error;
   const detail = run?.report?.infrastructure_error ?? run?.report?.setup_error ?? run?.report?.timeout ??
     (typeof validation === "string" ? validation : validation?.message);
-  const verification = patch?.verification_report?.execution ?? patch?.verification_report?.verification;
   const isCurrent = (signal: AbortSignal) => !signal.aborted && store.getState().selectedId === nodeId;
 
   async function runCheckout() {
     setError(null);
+    stopStream.current?.();
+    setStreamStatus(null);
+    setReconnectingResult(false);
+    setStarted(true);
+    setOpen(true);
     store.clearRun();
     setOperation("running");
     const controller = new AbortController();
@@ -42,13 +72,31 @@ export function CheckoutReview({ store, nodeId, signatureCase }: {
     try {
       let result: ChaosRunReport | Pick<ChaosRunReport, "id" | "status"> =
         await api(`/nodes/${nodeId}/chaos-runs`, { method: "POST", signal });
-      const deadline = Date.now() + 60_000;
-      while (isCurrent(signal) && ["queued", "running"].includes(result.status)) {
-        if (Date.now() >= deadline) throw new Error(`Run #${result.id} is still pending.`);
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        result = await api<ChaosRunReport>(`/runs/${result.id}`, { signal });
+      if (!isCurrent(signal)) return;
+      if (signatureCase || node.reviewed_baseline) {
+        stopStream.current = streamRun(apiUrl(`/runs/${result.id}/stream`), result.id, ({ event, payload }) => {
+          if (store.getState().selectedId !== nodeId) return;
+          if (event === "container_log" && typeof payload.line === "string") {
+            store.appendLogLines([payload.line]);
+          }
+          if (event === "chaos_test_completed") {
+            stopStream.current?.();
+            setStreamStatus(null);
+          }
+        }, setStreamStatus);
       }
-      if (isCurrent(signal) && "report" in result) store.setState({ run: result, patch: result.patch });
+      if (result.status === "queued" || result.status === "running") {
+        result = await waitForRunResult(
+          result.id, signal,
+          (id, signal) => api<ChaosRunReport>(`/runs/${id}`, { signal }),
+          (error) => error instanceof ApiError &&
+            (error.status === undefined || error.status >= 500 || error.status === 429),
+          setReconnectingResult,
+        );
+      }
+      if (isCurrent(signal) && "report" in result) {
+        store.setState({ run: result, patch: result.patch });
+      }
     } catch (error) {
       if (isCurrent(signal)) setError(error instanceof Error ? error.message : "The reviewed test failed to start.");
     } finally {
@@ -69,7 +117,10 @@ export function CheckoutReview({ store, nodeId, signatureCase }: {
       const candidate = await api<PatchProposal>(`/runs/${runId}/patch`, {
         method: "POST", data: { mode: "reviewed" }, signal,
       });
-      if (isCurrent(signal)) store.setState({ patch: candidate });
+      if (isCurrent(signal)) {
+        store.setState({ patch: candidate });
+        setReviewing(true);
+      }
     } catch (error) {
       if (isCurrent(signal)) setError(error instanceof Error ? error.message : "The patch draft is unavailable.");
     } finally {
@@ -93,48 +144,43 @@ export function CheckoutReview({ store, nodeId, signatureCase }: {
     }
   }
 
-  return <section className="inspector-section checkout-review">
-    <h3>{signatureCase ? "Signature validation regression" : "Checkout regression"}</h3>
-    <p className="muted">{signatureCase
-      ? "The reviewed test checks that malformed signatures are rejected cleanly."
-      : "The reviewed test checks that an item with a missing price gets a validation error."}</p>
+  return <div>
+    <p className="muted">{node.reviewed_baseline ?? (signatureCase
+      ? "Signature validation regression" : "Checkout validation regression")}</p>
     <button className="primary-button" disabled={operation !== null} onClick={runCheckout}>
-      {operation === "running" ? "Running reviewed test…" : "Run reviewed test"}
+      {operation === "running" ? "Running regression…" : "Run reviewed regression"}
     </button>
-    {error && <p className="run-status" role="alert">{error}</p>}
-    {run && <div className="run-result" aria-live="polite">
-      <p className="run-status">Run #{run.id} · {run.classification?.replaceAll("_", " ") ?? "Run failed"}</p>
-      {detail && <p role="alert">{detail}</p>}
-      {run.test_code && <details className="evidence"><summary>Authored test</summary><pre>{run.test_code}</pre></details>}
-      {run.report?.baseline && <Evidence title="Baseline" evidence={run.report.baseline} />}
-      {run.report?.reproductions?.map((result, index) =>
-        <Evidence key={index} title={`Reproduction ${index + 1}`} evidence={result} />
-      )}
-      {signatureCase && run.classification === "CONFIRMED_DEFECT" && !patch &&
-        <button className="primary-button" disabled={operation !== null} onClick={() => draftReviewedPatch(run.id)}>
-          {operation === "drafting" ? "Preparing patch…" : "Prepare reviewed patch"}
-        </button>}
-      {patch && <div className="patch-review">
-        <h3>Review authored patch</h3>
-        <p>{patch.rationale}</p>
-        <pre className="patch-diff" aria-label="Proposed patch">
-          {patch.unified_diff.split("\n").map((line, index) =>
-            <span className={line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : undefined}
-              key={index}>{line + "\n"}</span>
+    {terminal && started && createPortal(<details className="run-terminal" open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        Run terminal
+        {run ? ` · #${run.id}` : ""}
+        {streamStatus ? ` · ${streamStatus}` : ""}
+      </summary>
+      <div className="terminal-body">
+        {error && !reviewing && <p role="alert">{error}</p>}
+        {operation === "running" && <p role="status">{reconnectingResult ? "Reconnecting to retrieve the run result…" : "Running reviewed test…"}</p>}
+        {logs.length > 0 && <pre aria-label="Sandbox logs" tabIndex={0}>{logs.join("\n")}</pre>}
+        {run && <div className="run-result">
+          <p className="run-status" role="status">{run.classification ?? run.status}</p>
+          {run.classification && <p>{rationale[run.classification]}</p>}
+          {run.blamed_node_id === nodeId && <p>Candidate source {node.file_path}:{node.start_line}</p>}
+          {detail && <p role="alert">{detail}</p>}
+          {run.test_code && <details className="evidence"><summary>Authored test</summary><pre>{run.test_code}</pre></details>}
+          {run.report?.baseline && <Evidence title="Baseline" evidence={run.report.baseline} />}
+          {run.report?.reproductions?.map((result, index) =>
+            <Evidence key={index} title={`Reproduction ${index + 1}`} evidence={result} />
           )}
-        </pre>
-        {patch.status !== "verified" && <button className="primary-button" disabled={operation !== null}
-          onClick={() => verifyPatch(patch)}>
-          {operation === "verifying" ? "Verifying in a fresh container…" : "Verify this patch"}
-        </button>}
-        {patch.status === "verified" && <p className="verified">Verified in a fresh container</p>}
-        {patch.status === "failed" &&
-          <p role="alert">{patch.verification_report?.infrastructure_error ?? patch.verification_report?.timeout ??
-            patch.verification_report?.verification_error ?? "The patch failed verification."}</p>}
-        {verification && <Evidence title="Verification" evidence={verification} />}
-        {signatureCase && patch.status === "verified" &&
-          <a href={apiUrl(`/patches/${patch.id}/export`)}>Download patch</a>}
-      </div>}
-    </div>}
-  </section>;
+          {signatureCase && run.classification === "CONFIRMED_DEFECT" && !patch &&
+            <button className="primary-button" disabled={operation !== null} onClick={() => draftReviewedPatch(run.id)}>
+              {operation === "drafting" ? "Preparing patch…" : "Prepare reviewed patch"}
+            </button>}
+          {patch && <button onClick={() => { setError(null); setReviewing(true); }}>Review patch</button>}
+        </div>}
+      </div>
+    </details>, terminal)}
+    {patch && reviewing && <DiffReviewModal original={node.body_text} patch={patch}
+      verifying={operation === "verifying"} error={error}
+      onVerify={() => verifyPatch(patch)} onClose={() => setReviewing(false)} />}
+  </div>;
 }
