@@ -83,6 +83,22 @@ class ParserTests(unittest.TestCase):
              "match_subject": 1, "nested": 1, "nested.inner": 2},
         )
 
+    def test_constructor_method_requires_a_visible_class(self):
+        graph = parse({"example.py": """
+class Directory:
+    def lookup(self): pass
+def factory(): return Directory()
+def direct(): Directory().lookup()
+def indirect(): factory().lookup()
+def shadow(Directory): Directory().lookup()
+"""})
+        calls = edges(graph)
+        self.assertEqual(calls["example.direct", "Directory().lookup()"],
+                         ("example.Directory.lookup", "probable"))
+        self.assertEqual(calls["example.direct", "Directory()"], ("example.Directory", "confirmed"))
+        self.assertEqual(calls["example.indirect", "factory().lookup()"], (None, "unresolved"))
+        self.assertEqual(calls["example.shadow", "Directory().lookup()"], (None, "unresolved"))
+
     def test_relative_aliases_shadowing_inheritance_and_dynamic_calls(self):
         graph = parse({
             "package/base.py": "def work(): pass\nclass Base:\n    def check(self): pass\n",

@@ -56,6 +56,7 @@ async def evaluate(database, settings, repeats):
         results["Graph"] = f"{len(nodes)} nodes, {len(edges)} edges, {len(calls)} calls"
         results["Internal call precision"] = ratio(hits, len(predicted))
         results["Internal call recall"] = ratio(hits, len(expected))
+        results["Reviewed call set matches"] = predicted == expected
         counts = Counter(e.confidence for e in calls)
         for key in ("confirmed", "probable", "unresolved"):
             results[key + " calls"] = ratio(counts[key], len(calls))
@@ -82,6 +83,16 @@ async def evaluate(database, settings, repeats):
             for k in (1, 3):
                 results[f"{mode} top {k}"] = ratio(sum(rank <= k for rank in ranks), len(ranks))
             results[mode + " search"] = timings(times[:1] + times[len(ranks):])
+            if mode == "replay":
+                results["Replay anchors match"] = all(rank == 1 for rank in ranks)
+        # Separate probes exercise identifiers absent from the playback queries.
+        for query, target in {
+            "roundMoney": "utils.money.round_money",
+            "signature_digest": "services.auth.signature_digest",
+            "authorize payment": "services.payments.authorize_payment",
+        }.items():
+            answer = await hybrid_graph_search(repo, query, db, "lexical_fallback", settings)
+            results[f"Lexical probe {query}"] = (answer["anchor_node"] or {}).get("qualified_name") == target
     durations = []
     for _ in range(repeats + 1):
         with TemporaryDirectory() as directory:
@@ -96,6 +107,7 @@ async def evaluate(database, settings, repeats):
     results["Ingestion through DB insert"] = timings(durations)
     trials = controls()
     results["Synthetic triage accuracy"] = ratio(sum(k == v for k, v in trials.items()), len(trials))
+    results["Triage controls match"] = all(k == v for k, v in trials.items())
     runs = RECORD["report"]["reproductions"]
     failures = [{c["node_id"] for c in r["pytest"]["phases"] if c["outcome"] == "failed"} for r in runs]
     results["Recorded reviewed cases failing twice"] = ratio(len(set.intersection(*failures)),
@@ -124,6 +136,8 @@ async def main():
     print("\n| Metric | Result |\n|---|---|")
     for key, value in results.items():
         print(f"| {key} | {value} |")
+    if any(value is False for value in results.values()):
+        raise SystemExit("Required fixture checks failed.")
 
 
 if __name__ == "__main__":

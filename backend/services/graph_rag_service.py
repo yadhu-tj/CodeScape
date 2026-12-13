@@ -7,7 +7,7 @@ import math
 import re
 from typing import Literal, Sequence
 
-from sqlalchemy import case, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 if __package__ == "backend.services":
@@ -30,7 +30,13 @@ logger = logging.getLogger(__name__)
 
 
 async def _lexical_matches(repo_id: int, query: str, db: AsyncSession) -> list[dict]:
-    terms = list(dict.fromkeys(re.findall(r"\w+", query.lower())))[:16]
+    words = re.findall(r"[^\W_]+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", query).lower())
+    filler = {"where", "is", "a", "the", "which", "are", "how", "does", "function", "implemented"}
+    terms = list(dict.fromkeys(word for word in words if word not in filler))[:16]
+    if not terms:
+        terms = words[:16]
+    # Match inflections such as dispatched/dispatch and validated/validate.
+    terms = [re.sub(r"(?:ed|(?<!s)s)$", "", word) if len(word) > 5 else word for word in terms]
     if not terms:
         return []
     names = [Node.qualified_name.icontains(term, autoescape=True) for term in terms]
@@ -40,8 +46,11 @@ async def _lexical_matches(repo_id: int, query: str, db: AsyncSession) -> list[d
         for term in terms
     ]
     bodies = [Node.body_text.icontains(term, autoescape=True) for term in terms]
-    score = sum(case((name, 6), (details, 3), (body, 1), else_=0)
-                for name, details, body in zip(names, metadata, bodies, strict=True))
+    leaf = func.split_part(Node.qualified_name, ".", -1)
+    score = sum(case((leaf.icontains(term, autoescape=True), 12), (name, 5),
+                     (details, 3), (body, 1), else_=0)
+                for term, name, details, body in zip(terms, names, metadata, bodies, strict=True))
+    score += case((func.lower(leaf) == query.lower(), 30), else_=0)
     rows = (await db.execute(
         select(*NODE_FIELDS).where(
             Node.repo_id == repo_id, Node.kind.in_(("function", "class")), or_(*names, *metadata, *bodies),
