@@ -28,7 +28,7 @@ export function DiffReviewModal({ original, patch, verifying, onVerify, onClose,
       <h2 id="diff-title">Patch review</h2>
       <button onClick={onClose}>Close</button>
     </header>
-    <p>{patch.rationale}</p>
+    <p>{patch.replay && <strong>Recorded result · No new tests will run. </strong>}{patch.rationale}</p>
     <div className="diff-labels"><span>Original</span><span>Proposed</span></div>
     <Suspense fallback={<p role="status">Loading diff editor…</p>}>
       <SourceDiff original={original} modified={patch.replacement_code} />
@@ -39,10 +39,10 @@ export function DiffReviewModal({ original, patch, verifying, onVerify, onClose,
     </details>
     <footer aria-live="polite">
       {patch.status === "verified" ? <>
-        <strong className="verified">Verified by execution{passed > 0 && ` · ${passed} tests passed`}</strong>
+        <strong className="verified">{patch.replay ? "Recorded verification" : "Verified by execution"}{passed > 0 && ` · ${passed} tests passed`}</strong>
         <a href={apiUrl(`/patches/${patch.id}/export`)}>Export .patch</a>
       </> : <button className="primary-button" disabled={verifying} onClick={onVerify}>
-        {verifying ? "Verifying in a fresh container…" : "Verify patch in sandbox"}
+        {patch.replay ? "Show recorded verification" : verifying ? "Verifying in a fresh container…" : "Verify patch in sandbox"}
       </button>}
       {error && <p role="alert">{error}</p>}
       {patch.status === "failed" && <p role="alert">

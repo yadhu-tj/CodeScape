@@ -10,7 +10,8 @@ const modes: Record<SearchMode, string> = {
   live_semantic: "Live semantic",
 };
 
-export function SymbolSearch({ repoId, onResult, onSelect }: {
+export function SymbolSearch({ repoId, onResult, onSelect, demo }: {
+  demo: boolean;
   repoId: number;
   onResult: (result: GraphSearch | null) => void;
   onSelect: (id: number) => void;
@@ -58,7 +59,7 @@ export function SymbolSearch({ repoId, onResult, onSelect }: {
         <select value={mode} aria-label="Search mode"
           onChange={(event) => setMode(event.target.value as SearchMode | "")}>
           <option value="">Default</option>
-          {Object.entries(modes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {Object.entries(modes).filter(([key]) => !demo || key !== "live_semantic").map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
         <button disabled={!query.trim() || pending}>Search</button>
       </div>
