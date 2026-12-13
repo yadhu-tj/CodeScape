@@ -1,5 +1,7 @@
 """Run from the project root with python -m backend.utils.seed_demo."""
 import asyncio
+from collections import Counter
+from dataclasses import asdict
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
@@ -10,8 +12,8 @@ from sqlalchemy.dialects.postgresql import insert
 
 from ..config import Settings
 from ..database import Database
-from ..models import ChaosRun, Node, Patch, Repo, RunEvent
-from ..services.demo import KEY, MODEL, RECORD
+from ..models import ChaosRun, Edge, Node, Patch, Repo, RunEvent
+from ..services.demo import KEY, MODEL, RECORD, replay_events
 from ..services.ingestion_service import store_graph
 from ..services.patch_service import prepare_candidate
 from ..services.python_graph import analyze_snapshot
@@ -59,14 +61,31 @@ async def bind_recording(db, repo):
     patch_id = await upsert(db, Patch, run_id=run_id, node_id=target.id, replacement_code=replacement,
                             unified_diff=diff, rationale=record["rationale"], status="verified",
                             verification_report=verification, created_at=end, verified_at=verified)
-    events = [(start, "chaos_test_started", {"node_id": target.id, "mode": "replay"})]
-    events.extend((datetime.fromisoformat(ts), "container_log", {"line": line}) for ts, line in record["logs"])
-    events.append((end, "chaos_test_completed", {"node_id": target.id, "status": "completed",
-                                                 "classification": "CONFIRMED_DEFECT"}))
+    events = replay_events(target.id)
     await db.execute(delete(RunEvent).where(RunEvent.run_id == run_id))
-    db.add_all(RunEvent(run_id=run_id, seq=i, ts=ts, event=event, payload=dict(payload, replay=True))
+    db.add_all(RunEvent(run_id=run_id, seq=i, ts=ts, event=event, payload=payload)
                for i, (ts, event, payload) in enumerate(events, 1))
     return dict(repo_id=repo.id, node_id=target.id, run_id=run_id, patch_id=patch_id, events=len(events))
+
+
+async def graph_matches(db, repo):
+    graph = await asyncio.to_thread(analyze_snapshot, Path(repo.local_path), ".")
+    await asyncio.to_thread(graph.resolve_references)
+    nodes = (await db.scalars(select(Node).where(Node.repo_id == repo.id).order_by(Node.id))).all()
+    if len(nodes) != len(graph.symbols):
+        return False
+    for node, symbol in zip(nodes, graph.symbols, strict=True):
+        if any(getattr(node, key) != value for key, value in asdict(symbol).items()):
+            return False
+    expected = Counter(
+        (nodes[e.source].id, nodes[e.destination].id if e.destination is not None else None,
+         e.kind, e.confidence, e.line, e.expression) for e in graph.references
+    )
+    actual = await db.execute(select(
+        Edge.src_node_id, Edge.dst_node_id, Edge.kind, Edge.confidence,
+        Edge.call_site_line, Edge.raw_callee_expr,
+    ).where(Edge.repo_id == repo.id))
+    return expected == Counter(map(tuple, actual))
 
 
 async def seed(database, settings):
@@ -78,13 +97,14 @@ async def seed(database, settings):
             repo = await db.scalar(select(Repo).where(
                 Repo.name == "payflow-core", Repo.source_sha256 == REVIEWED_SNAPSHOT,
             ).order_by(Repo.id.desc()).limit(1).with_for_update())
-            if repo is None:
+            if repo and snapshot_content_hash(Path(repo.local_path), storage) != REVIEWED_SNAPSHOT:
+                raise ValueError("Re-ingest the bundled fixture before seeding.")
+            # Preserve old snapshots and live run history when rebuilding a stale graph.
+            if repo is None or not await graph_matches(db, repo):
                 snapshot = acquire_snapshot(None, storage, settings.REPOS_IMPORT_ROOT, settings.REPOS_GIT_HOSTS)
                 if snapshot.source_sha256 != REVIEWED_SNAPSHOT:
                     raise ValueError("Bundled fixture has changed.")
                 repo = await store_graph(snapshot, analyze_snapshot(snapshot.path, "."), db, "disabled")
-            elif snapshot_content_hash(Path(repo.local_path), storage) != REVIEWED_SNAPSHOT:
-                raise ValueError("Re-ingest the bundled fixture before seeding.")
             return await bind_recording(db, repo)
     except Exception:
         if snapshot:

@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, select, update
 
 from backend.config import Settings
 from backend.main import create_app
-from backend.models import Node, Patch, Repo, RunEvent
+from backend.models import Edge, Node, Patch, Repo, RunEvent
 from backend.services.demo import RECORD
 from backend.services.ingestion_service import ingest_repository
 from backend.services.repository_snapshot import acquire_snapshot, snapshot_content_hash
@@ -134,11 +134,35 @@ def test_bounds():
                     self.assertTrue(verified["replay"])
                     self.assertEqual(verified["verification_report"], RECORD["verification_report"])
                     self.assertEqual(client.get(patch_url + "/export").text, draft["unified_diff"])
+                    async def corrupt(statement):
+                        async with database.sessions.begin() as db:
+                            await db.execute(statement)
+
+                    for mutation in (
+                        delete(RunEvent).where(RunEvent.seq == ids["events"]),
+                        update(RunEvent).where(RunEvent.seq == 2).values(payload={"line": "changed"}),
+                    ):
+                        call(corrupt, mutation)
+                        self.assertEqual(client.post(node + "/chaos-runs").status_code, 409)
+                        self.assertEqual(client.get(url).status_code, 409)
+                        with client.websocket_connect(url + "/stream") as stream:
+                            self.assertEqual(stream.receive()["code"], 1008)
+                        self.assertEqual(ids, reseed())
                     call(check_data, ids)
                     for path in ("/verify", "/export"):
                         method = client.post if path == "/verify" else client.get
                         self.assertEqual(method(patch_url + path).status_code, 409)
                     self.assertEqual(ids, reseed())
+                    for mutation in (update(Edge).values(raw_callee_expr="changed"), delete(Edge),
+                                     update(Node).values(body_text="changed")):
+                        model = Node if mutation.table.name == Node.__tablename__ else Edge
+                        call(corrupt, mutation.where(model.repo_id == ids["repo_id"]))
+                        repaired = reseed()
+                        owned.append(repaired["repo_id"])
+                        self.assertNotEqual(ids["repo_id"], repaired["repo_id"])
+                        self.assertEqual(ids["run_id"], repaired["run_id"])
+                        self.assertEqual(repaired, reseed())
+                        ids = repaired
                     call(clear_owned)
                     restored = reseed()
                     owned.append(restored["repo_id"])
