@@ -53,6 +53,14 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
     const surface = viewport.current;
     const label = tooltip.current;
 
+    // Reduce the drawing buffer only on software WebGL. Keep CSS dimensions
+    // and camera coordinates unchanged for picking and orbit controls.
+    const renderer = instance.renderer();
+    const gl = renderer.getContext();
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    if (info && /SwiftShader|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))) {
+      renderer.setPixelRatio(0.75);
+    }
     const scene = instance.scene();
     const camera = instance.camera();
     const controls = instance.controls() as TrackballControls;
@@ -216,6 +224,7 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
   return <div className="scene-viewport" ref={viewport}>
     {ready && <ForceGraph3D<GraphNode, ResolvedEdge>
       ref={graphRef}
+      rendererConfig={{ antialias: false }}
       graphData={objects.data}
       width={size.width}
       height={size.height}
