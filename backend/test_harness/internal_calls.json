@@ -1,0 +1,16 @@
+{
+  "routes/checkout.py": {"11": ["services.checkout.CheckoutService", "services.checkout.CheckoutService.charge"], "16": ["services.checkout.checkout_total"]},
+  "routes/refunds.py": {"11": ["services.refunds.process_refund"], "16": ["services.refunds.refund_summary"]},
+  "routes/stripe.py": {"15": ["services.webhook_listener.handle_webhook"]},
+  "routes/users.py": {"11": ["services.users.get_user"], "16": ["services.users.create_user"]},
+  "services/auth.py": {"17": ["services.auth.signature_digest"], "33": ["services.auth.signature_digest"]},
+  "services/checkout.py": {"31": ["services.payments.validate_currency"], "34": ["services.checkout.CheckoutService._validate"], "35": ["services.payments.authorize_payment", "services.checkout.checkout_total"]},
+  "services/payments.py": {"13": ["services.payments.validate_currency"], "16": ["models.payment.payment_public", "models.payment.create_payment"]},
+  "services/refunds.py": {"12": ["services.refunds.validate_refund"], "13": ["models.payment.create_payment"], "14": ["models.payment.payment_public", "models.payment.transition_payment"]},
+  "services/users.py": {"5": ["models.user.default_user"], "17": ["services.users.normalize_user_id"], "21": ["models.user.user_public", "services.users.UserDirectory", "services.users.UserDirectory.lookup"], "25": ["services.users.normalize_user_id"], "29": ["models.user.user_public"]},
+  "services/webhook_listener.py": {"17": ["services.auth.verify_signature"], "19": ["services.webhook_listener.parse_payload"], "20": ["services.dispatcher.dispatch_event"]},
+  "tests/test_payflow.py": {"10": ["services.auth.verify_signature", "services.auth.sign_payload"], "14": ["services.auth.verify_signature"], "18": ["services.checkout.CheckoutService", "services.checkout.CheckoutService.charge"], "26": ["routes.users.profile"]},
+  "utils/audit.py": {"20": ["utils.retry.retry_with_audit"]},
+  "utils/money.py": {"11": ["utils.money.round_money"]},
+  "utils/retry.py": {"23": ["utils.audit.audit_and_retry"]}
+}

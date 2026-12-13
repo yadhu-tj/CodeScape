@@ -756,6 +756,20 @@ class RepositoryAPITests(unittest.TestCase):
             self.client.get(f"/api/v1/runs/{setup_id}").json()["data"]["classification"], "SETUP_FAILURE",
         )
 
+        # Exercise a real incompatible invocation and a repository frame without
+        # a reviewed contract. Neither case may unlock a repair proposal.
+        for invocation, expected in (("scale()", "SIGNATURE_MISMATCH"),
+                                     ("scale(None)", "LOW_CONFIDENCE_DEFECT")):
+            with self.subTest(invocation=invocation), patch("backend.services.triage_service.GeminiProvider") as provider:
+                provider.return_value.close = AsyncMock()
+                provider.return_value.generate_chaos_test = AsyncMock(
+                    return_value=f"from measure import scale\n\ndef test_scale_input():\n    {invocation}\n",
+                )
+                response = self.client.post(endpoint, json={"mode": "generated", "import_root": "src"})
+                case = "/api/v1/runs/" + str(response.json()["data"]["run_id"])
+                self.assertEqual(self.client.get(case).json()["data"]["classification"], expected)
+                self.assertEqual(self.client.post(case + "/patch", json={"mode": "reviewed"}).status_code, 409)
+
     def test_no_key_and_invalid_snapshot(self):
         with patch.object(self.app.state.settings, "GEMINI_API_KEY", None):
             unavailable = self.post_repo({"embed": True})
