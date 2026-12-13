@@ -191,6 +191,22 @@
 
 The [walkthrough and evaluation report](PHASE7.md) records live Docker verification, the offline CLI run, database reseeding and browser measurements. The WSL suite passed all 49 tests with Docker enabled. Six frontend tests and the production build passed. SwiftShader missed the 60 FPS target. The offline vectors use a separate local token model and the curated answers measure replay coverage.
 
+The implementation and [functional audit](PHASE7_AUDIT.md) are on `feat/phase-7-demo` (84f0c92 through 28c10d1). Yadhu will handle the pull request and merge.
+
+### Phase 7.1 — Stabilization
+
+These follow-up tasks are tracked separately from the original Phase 7 checklist. All seven remain open as of 2026-12-13.
+
+| ID | Task | Status | Acceptance check |
+|---|---|---|---|
+| S1 | Repair incomplete graphs during reseeding | `[ ]` | Restore missing or altered edges and verify impact results without losing live history. |
+| S2 | Validate replay history and limit reconnects | `[ ]` | Reject gaps or a missing completion event with recovery guidance. Resume valid streams from the saved cursor. |
+| S3 | Improve rendering during telemetry | `[ ]` | Repeat the 1440×900 benchmark against the 60 FPS target and verify graph selection still works. |
+| S4 | Resolve calls on newly constructed instances | `[ ]` | Recover the three missed calls in the reviewed set without adding false positives. |
+| S5 | Improve lexical search | `[ ]` | Compare top-1 and top-3 results with the audit baseline and test independent queries. |
+| S6 | Clarify source locations and narrow-screen diffs | `[ ]` | Distinguish the function at line 20 from the failure at line 32 and check patch readability in a narrow window. |
+| S7 | Repeat the audit | `[ ]` | Run backend, frontend, build and browser checks for live and recorded workflows. Document results against the Phase 7 baseline. |
+
 ## Phase 8 — Optional Future Extensions (If Time Permits)
 > Owner: **Yadhu** · Dependency: Phase 7 complete (100% optional, non-blocking)
 

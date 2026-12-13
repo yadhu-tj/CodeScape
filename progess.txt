@@ -1,5 +1,5 @@
 CodeScape progress log
-Last updated: 2026-11-26 (India Standard Time)
+Last updated: 2026-12-13 (India Standard Time)
 
 2026-11-18 | Design and planning
 - Reviewed the five project documents and aligned the design, implementation
@@ -167,3 +167,12 @@ Last updated: 2026-11-26 (India Standard Time)
   live and recorded workflows, including matching patch exports. The offline
   CLI walkthrough passed with Docker stopped and provider access disabled.
 - See PHASE7.md for measured results, limitations and reproduction steps.
+
+2026-12-13 | Phase 7 audit and handoff
+- Pushed the offline demo, HUD, tests and documentation to feat/phase-7-demo
+  in four commits (84f0c92 through 28c10d1). PR and merge are left to Yadhu.
+- Manual browser checks passed for recorded playback and live repair.
+  The audit also showed that reseeding can leave graph edges missing and
+  incomplete replay logs can cause repeated reconnects.
+- PHASE7_AUDIT.md records the findings. Phase 7.1 remains open in
+  task_tracker.md, starting with graph recovery and replay integrity.
