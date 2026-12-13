@@ -164,6 +164,7 @@
 - The production build and five frontend regression tests passed, including cursor reconnect and duplicate replay suppression. The WSL backend suite ran 46 tests with 12 skips.
 - A browser walkthrough on Ubuntu WSL verified file filtering, search, source, the two-hop Stripe impact, live sandbox logs, reviewed patch drafting, and Monaco diff review. All 11 selected tests passed in a fresh container. The exported patch matched the reviewed unified diff.
 - The HUD starts the bundled reviewed cases. The existing API's generated-test mode remains outside the HUD.
+- Follow-up checks verified four passing symbol selections using the checked-in baselines. A browser fixture returned two temporary status failures, then the terminal displayed PASSED for the original run. Both Phase 6 frontend tests and the production build passed.
 
 ---
 
