@@ -191,21 +191,25 @@
 
 The [walkthrough and evaluation report](PHASE7.md) records live Docker verification, the offline CLI run, database reseeding and browser measurements. The WSL suite passed all 49 tests with Docker enabled. Six frontend tests and the production build passed. SwiftShader missed the 60 FPS target. The offline vectors use a separate local token model and the curated answers measure replay coverage.
 
-The implementation and [functional audit](PHASE7_AUDIT.md) are on `feat/phase-7-demo` (84f0c92 through 28c10d1). Yadhu will handle the pull request and merge.
+The implementation and [functional audit](PHASE7_AUDIT.md) are on `feat/phase-7-demo` (84f0c92 through 28c10d1). Phase 7 merged into main at `0121205`.
 
 ### Phase 7.1 — Stabilization
 
-These follow-up tasks are tracked separately from the original Phase 7 checklist. All seven remain open as of 2026-12-13.
+These follow-up tasks are tracked separately from the original Phase 7 checklist. All seven passed verification on 2026-12-13. S3 covers hardware-accelerated rendering on the reviewed workload. See the [stabilization results](PHASE7_1.md).
 
 | ID | Task | Status | Acceptance check |
 |---|---|---|---|
-| S1 | Repair incomplete graphs during reseeding | `[ ]` | Restore missing or altered edges and verify impact results without losing live history. |
-| S2 | Validate replay history and limit reconnects | `[ ]` | Reject gaps or a missing completion event with recovery guidance. Resume valid streams from the saved cursor. |
-| S3 | Improve rendering during telemetry | `[ ]` | Repeat the 1440×900 benchmark against the 60 FPS target and verify graph selection still works. |
-| S4 | Resolve calls on newly constructed instances | `[ ]` | Recover the three missed calls in the reviewed set without adding false positives. |
-| S5 | Improve lexical search | `[ ]` | Compare top-1 and top-3 results with the audit baseline and test independent queries. |
-| S6 | Clarify source locations and narrow-screen diffs | `[ ]` | Distinguish the function at line 20 from the failure at line 32 and check patch readability in a narrow window. |
-| S7 | Repeat the audit | `[ ]` | Run backend, frontend, build and browser checks for live and recorded workflows. Document results against the Phase 7 baseline. |
+| S1 | Repair incomplete graphs during reseeding | `[x]` | Restore missing or altered edges and verify impact results without losing live history. |
+| S2 | Validate replay history and limit reconnects | `[x]` | Reject gaps or a missing completion event with recovery guidance. Resume valid streams from the saved cursor. |
+| S3 | Improve rendering during telemetry | `[x]` | Five live Docker runs on AMD Radeon at 1440×900 achieved 143.96 FPS with 7.0 ms p95. Graph selection passed. SwiftShader averaged 24.9 FPS live in the earlier audit and remains below target. |
+| S4 | Resolve calls on newly constructed instances | `[x]` | Recover the three missed calls in the reviewed set without adding false positives. |
+| S5 | Improve lexical search | `[x]` | Compare top-1 and top-3 results with the audit baseline and test independent queries. |
+| S6 | Clarify source locations and narrow-screen diffs | `[x]` | Distinguish the function at line 20 from the failure at line 32 and check patch readability in a narrow window. |
+| S7 | Repeat the audit | `[x]` | Run backend, frontend, build and browser checks for live and recorded workflows. Document results against the Phase 7 baseline. |
+
+### Separate follow-up — Patch verification streaming
+
+- [ ] **PV1** — Stream verification logs and completion to the review UI. The regression socket closes at event 205 in the benchmark. Events 206–209 arrive later in storage. Resume from the actual last sequence for the selected run, display all verification logs and the final status exactly once, and test reconnects and cancellation without duplicating regression logs. Preserve the existing result retrieval fallback.
 
 ## Phase 8 — Optional Future Extensions (If Time Permits)
 > Owner: **Yadhu** · Dependency: Phase 7 complete (100% optional, non-blocking)

@@ -1,5 +1,7 @@
 # Phase 7 verification · 13 December 2026
 
+For the updated seeding behavior and measurements, see [Phase 7.1 stabilization](PHASE7_1.md).
+
 The Ubuntu WSL walkthrough used the bundled payflow-core fixture and disposable PostgreSQL 16 with pgvector. The live run used the prepared Docker image. The final CLI walkthrough used local PostgreSQL with Docker stopped and no provider key in the application. Browser tests ran against built frontend assets.
 
 ## Reproduce the walkthrough
