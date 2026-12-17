@@ -54,7 +54,8 @@ async def _lexical_matches(repo_id: int, query: str, db: AsyncSession) -> list[d
     rows = (await db.execute(
         select(*NODE_FIELDS).where(
             Node.repo_id == repo_id, Node.kind.in_(("function", "class")), or_(*names, *metadata, *bodies),
-        ).order_by(score.desc(), Node.id).limit(10)
+        ).order_by((Node.qualified_name == query).desc(),
+                   (func.lower(Node.qualified_name) == query.lower()).desc(), score.desc(), Node.id).limit(10)
     )).mappings()
     return [dict(row) for row in rows]
 
