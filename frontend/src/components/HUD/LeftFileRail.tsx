@@ -1,3 +1,4 @@
+import { FileCode2, Folder } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useHudStore, type HudStore } from "../../store/useHudStore";
 import type { GraphNode } from "../../types/codescape";
@@ -10,12 +11,15 @@ interface Directory {
 const directory = (): Directory => ({ folders: new Map(), files: new Map() });
 const byName = <T,>([a]: [string, T], [b]: [string, T]) => a.localeCompare(b);
 
-export function LeftFileRail({ nodes, store }: { nodes: GraphNode[]; store: HudStore }) {
+export function LeftFileRail({ nodes, store, children }: { children: React.ReactNode; nodes: GraphNode[]; store: HudStore }) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<GraphNode["kind"] | "">("");
   const selectedId = useHudStore(store, (state) => state.selectedId);
   const showUnresolved = useHudStore(store, (state) => state.showUnresolved);
   const filter = query.trim().toLowerCase();
+  // A symbol filter can hide the file row without changing what its header represents.
+  const files = useMemo(() => new Map(nodes.filter(n => n.kind === "file")
+    .map(n => [n.file_path, n.id])), [nodes]);
   const tree = useMemo(() => {
     const root = directory();
     for (const node of nodes) {
@@ -36,7 +40,7 @@ export function LeftFileRail({ nodes, store }: { nodes: GraphNode[]; store: HudS
 
   function select(node: GraphNode) {
     return <button title={node.qualified_name} aria-current={selectedId === node.id || undefined}
-      onClick={() => store.selectNode(node.id)}>
+      onClick={() => store.selectNode(node.id, null)}>
       <span>{node.kind === "file" ? "View file" : node.qualified_name.split(".").at(-1)}</span>
       <small>{node.kind === "file" ? "file" : `L${node.start_line}`}</small>
     </button>;
@@ -47,7 +51,7 @@ export function LeftFileRail({ nodes, store }: { nodes: GraphNode[]; store: HudS
   function renderDirectory(folder: Directory) {
     return <>
       {[...folder.folders].sort(byName).map(([name, child]) => <details key={name} open={expanded}>
-        <summary>{name}/</summary>
+        <summary><Folder size={14} />{name}/</summary>
         <div className="file-tree-indent">{renderDirectory(child)}</div>
       </details>)}
       {[...folder.files].sort(byName).map(([name, symbols]) => {
@@ -67,14 +71,17 @@ export function LeftFileRail({ nodes, store }: { nodes: GraphNode[]; store: HudS
           return <ul className="symbol-list">
             {grouped.get(parent)?.map((node) => <li key={node.id}>
               {grouped.has(node.id) ? <details open={expanded}>
-                <summary>{node.qualified_name.split(".").at(-1)}</summary>
+                <summary onClick={() => store.selectNode(node.id, null)}>{node.qualified_name.split(".").at(-1)}</summary>
                 {select(node)}{renderSymbols(node.id)}
               </details> : select(node)}
             </li>)}
           </ul>;
         }
+        const path = symbols[0].file_path;
+        const fileId = files.get(path);
         return <details key={name} open={expanded}>
-          <summary title={symbols[0].file_path}>{name}</summary>
+          <summary title={path} aria-current={fileId === selectedId || undefined}
+            onClick={() => { if (fileId !== undefined) store.selectNode(fileId, null); }}><FileCode2 size={14} />{name}</summary>
           {renderSymbols()}
         </details>;
       })}
@@ -82,8 +89,9 @@ export function LeftFileRail({ nodes, store }: { nodes: GraphNode[]; store: HudS
   }
 
   return <aside className="file-rail" aria-label="Files and symbols">
+    {children}
     <div className="rail-header">
-      <h2>Files</h2>
+      <h2>Files <small>{new Set(nodes.map(node => node.file_path)).size} files</small></h2>
       <input aria-label="Filter files and symbols" type="search" placeholder="Filter files and symbols"
         value={query} onChange={(event) => setQuery(event.target.value)} />
       <select aria-label="Symbol kind" value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>

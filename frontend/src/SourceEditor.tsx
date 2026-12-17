@@ -8,6 +8,17 @@ import type { NodeDetail } from "./types/codescape";
 
 window.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
+monaco.editor.defineTheme("codescape", {
+  base: "vs-dark",
+  inherit: true,
+  rules: [],
+  colors: {
+    "editor.background": "#070F18",
+    "editor.lineHighlightBackground": "#141C26",
+    "editorLineNumber.foreground": "#8291A4",
+    "editor.selectionBackground": "#005141",
+  },
+});
 
 export function SourceDiff({ original, modified }: { original: string; modified: string }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -19,7 +30,9 @@ export function SourceDiff({ original, modified }: { original: string; modified:
     const originalModel = monaco.editor.createModel(original, "python");
     const modifiedModel = monaco.editor.createModel(modified, "python");
     const diffEditor = monaco.editor.createDiffEditor(container, {
-      theme: "vs-dark",
+      theme: "codescape",
+      fontFamily: '"JetBrains Mono Variable", Consolas, monospace',
+      fontSize: 12,
       readOnly: true,
       originalEditable: false,
       renderSideBySide: true,
@@ -66,14 +79,17 @@ export default function SourceEditor({ node, sourceLine }: { node: NodeDetail; s
     <Editor
       onMount={setEditor}
       height={editorHeight}
-      theme="vs-dark"
+      theme="codescape"
       language="python"
       value={node.body_text}
       options={{
         ariaLabel: `Source for ${node.qualified_name}`,
         readOnly: true,
         domReadOnly: true,
+        fontFamily: '"JetBrains Mono Variable", Consolas, monospace',
         fontSize: 12,
+        lineHeight: 19,
+        lineNumbersMinChars: 3,
         lineNumbers: (line) => String(line + node.start_line - 1),
         minimap: { enabled: false },
         scrollBeyondLastLine: false,

@@ -1,3 +1,4 @@
+import { Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -10,12 +11,14 @@ const modes: Record<SearchMode, string> = {
   live_semantic: "Live semantic",
 };
 
-export function SymbolSearch({ repoId, onResult, onSelect, demo }: {
+export function SymbolSearch({ repoId, onResult, onSelect, demo, selectedId }: {
+  selectedId: number | null;
   demo: boolean;
   repoId: number;
   onResult: (result: GraphSearch | null) => void;
   onSelect: (id: number) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<SearchMode | "">("");
   const [result, setResult] = useState<GraphSearch | null>(null);
@@ -30,6 +33,7 @@ export function SymbolSearch({ repoId, onResult, onSelect, demo }: {
     const controller = new AbortController();
     request.current = controller;
     setError(null);
+    setExpanded(false);
     setResult(null);
     setPending(true);
     onResult(null);
@@ -50,11 +54,15 @@ export function SymbolSearch({ repoId, onResult, onSelect, demo }: {
     }
   }
 
+  const matches = result?.anchor_node ? [result.anchor_node, ...result.secondary_matches] : [];
+  const visible = expanded ? matches : matches.slice(0, 6);
   return <section className="symbol-search" aria-label="Repository search">
     <form onSubmit={submit}>
-      <label htmlFor="search-query">Search repository</label>
+      <label htmlFor="search-query">Search repository{demo && <small>Replay</small>}</label>
+      <div className="search-field"><Search size={15} />
       <input id="search-query" type="search" value={query} maxLength={250} required
-        placeholder="Ask about the code" onChange={(event) => setQuery(event.target.value)} />
+        placeholder="Search repository symbols" onChange={(event) => setQuery(event.target.value)} />
+      </div>
       <div className="search-controls">
         <select value={mode} aria-label="Search mode"
           onChange={(event) => setMode(event.target.value as SearchMode | "")}>
@@ -71,16 +79,20 @@ export function SymbolSearch({ repoId, onResult, onSelect, demo }: {
       {result && <>
         <div className="search-results-heading">
           <h3>{modes[result.search_mode]}</h3>
-          <button onClick={() => setResult(null)}>Dismiss results</button>
+          <button className="icon" aria-label="Dismiss results" onClick={() => { setResult(null); onResult(null); }}><X size={14} /></button>
         </div>
         <p className="muted">{result.explanation}</p>
+        {matches.length > 0 && <p className="muted">Showing {visible.length} of {matches.length}</p>}
         {result.anchor_node ? <ul className="symbol-list">
-          {[result.anchor_node, ...result.secondary_matches].map((node, index) => <li key={node.id}>
-            <button title={node.qualified_name} onClick={() => onSelect(node.id)}>
+          {visible.map((node, index) => <li key={node.id}>
+            <button aria-current={selectedId === node.id || undefined} title={node.qualified_name} onClick={() => onSelect(node.id)}>
               <span>{node.qualified_name}</span>{index === 0 && <small>Anchor</small>}
             </button>
           </li>)}
         </ul> : <p>No matching symbols</p>}
+        {matches.length > 6 && <button className="text-button" onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Show fewer" : `Show all ${matches.length} matches`}
+        </button>}
       </>}
     </div>
   </section>;

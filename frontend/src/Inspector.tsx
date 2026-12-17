@@ -1,12 +1,14 @@
-import { lazy, Suspense } from "react";
+import { ArrowRight, CircleCheck, CodeXml, FlaskConical, GitFork, Radar } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 
-import type { BlastRadiusResponse, Call, NodeDetail, GraphNode } from "./types/codescape";
+import type { BlastRadiusResponse, Call, NodeDetail, GraphNode, RepositoryGraph } from "./types/codescape";
 import { CheckoutReview } from "./CheckoutReview";
 import { useHudStore, type HudStore } from "./store/useHudStore";
 
 const SourceEditor = lazy(() => import("./SourceEditor"));
 
 interface Props {
+  graph: RepositoryGraph;
   store: HudStore;
   terminal: HTMLElement | null;
   node: NodeDetail | null;
@@ -102,12 +104,43 @@ function ImpactGroups({ title, groups, onSelect }: {
   </section>;
 }
 
+function Overview({ graph, onSelect }: Pick<Props, "graph" | "onSelect">) {
+  const { repo, nodes, summary } = graph;
+  const routes = nodes.filter(node => node.route_path);
+  return <>
+    <div className="inspector-title overview">
+      <h2>Repository overview <small><CircleCheck size={13} /> Indexed</small></h2>
+      <strong>{repo.name} #{repo.id}</strong>
+      <p className="muted">Select a symbol in the 3D graph or file tree to inspect its source, call graph, and blast radius.</p>
+      <div className="metrics">
+        <div><b>{summary.node_count}</b>Symbols</div>
+        <div><b>{summary.calls_by_confidence.confirmed ?? 0}</b>Confirmed</div>
+        <div><b>{summary.calls_by_confidence.unresolved ?? 0}</b>Unresolved</div>
+      </div>
+    </div>
+    <section className="inspector-section">
+      <h3>HTTP entrypoints <small>{routes.length} routes</small></h3>
+      {routes.length === 0 && <p className="muted">None detected</p>}
+      <ul className="routes">
+        {routes.map(node => <li key={node.id}>
+          <button onClick={() => onSelect(node.id)}>
+            <span>{node.route_path}<small>{node.qualified_name}</small></span><ArrowRight size={15} />
+          </button>
+        </li>)}
+      </ul>
+    </section>
+  </>;
+}
+
 export function Inspector(props: Props) {
   const { node, nodeError, nodeLoading, impact, impactLoading, impactError, onSelect } = props;
   const tab = useHudStore(props.store, (state) => state.inspectorTab);
   const sourceLine = useHudStore(props.store, (state) => state.sourceLine);
-  return <aside className="inspector" aria-label="Symbol inspector">
-    {!node && <div className="inspector-title">
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => { panel.current?.scrollTo(0, 0); }, [node?.id]);
+  return <aside ref={panel} className="inspector" aria-label="Symbol inspector">
+    {!node && !nodeLoading && !nodeError && <Overview graph={props.graph} onSelect={onSelect} />}
+    {!node && (nodeLoading || nodeError) && <div className="inspector-title">
       <h2>Inspector</h2>
       {nodeError ? <p role="alert">{nodeError}</p> :
         <p className="muted">{nodeLoading ? "Loading source…" : "Choose a symbol in the graph or file list."}</p>}
@@ -119,16 +152,17 @@ export function Inspector(props: Props) {
         <p className="source-location">{node.file_path}:{node.start_line}–{node.end_line}</p>
         {node.route_path && <p className="route-label">{node.route_path}</p>}
         <button className="primary-button" aria-pressed={props.showImpact} onClick={props.onToggleImpact}>
-          {props.showImpact ? "Clear blast radius" : "Simulate blast radius"}
+          <Radar size={15} />{props.showImpact ? "Clear blast radius" : "Simulate blast radius"}
         </button>
       </div>
-      {props.searchSummary && <section className="inspector-section">
+      {tab !== "regression" && props.searchSummary && <section className="inspector-section">
         <h3>AI summary</h3><SummaryMarkdown text={props.searchSummary} />
       </section>}
       {props.showImpact && <div aria-live="polite">
         {impactLoading && <p className="inspector-section muted">Tracing callers…</p>}
         {impactError && <p className="inspector-section" role="alert">{impactError}</p>}
-        {impact && <>
+        {impact && <details className="impact-details" open={tab !== "regression"}>
+          <summary>Blast radius details</summary>
           <ImpactGroups title="Application impact" groups={impact.impacted_nodes_by_depth} onSelect={onSelect} />
           <ImpactGroups title="Test callers" groups={impact.impacted_test_callers_by_depth} onSelect={onSelect} />
           <section className="inspector-section">
@@ -143,21 +177,25 @@ export function Inspector(props: Props) {
             <p className="completeness"><strong>{impact.unresolved_touch_count} unresolved call sites.</strong>{" "}
               {impact.completeness_note}</p>
           </section>
-        </>}
+        </details>}
       </div>}
       <div className="inspector-tabs" role="group" aria-label="Inspector view">
-        <button aria-pressed={tab === "source"} onClick={() => props.store.setState({ inspectorTab: "source" })}>Source</button>
-        <button aria-pressed={tab === "calls"} onClick={() => props.store.setState({ inspectorTab: "calls" })}>Calls</button>
+        <button aria-pressed={tab === "source"} onClick={() => props.store.setState({ inspectorTab: "source" })}><CodeXml size={15} />Source</button>
+        <button aria-pressed={tab === "calls"} onClick={() => props.store.setState({ inspectorTab: "calls" })}><GitFork size={15} />Calls</button>
+        {node.kind === "function" && <button aria-pressed={tab === "regression"}
+          onClick={() => props.store.setState({ inspectorTab: "regression" })}>
+          <FlaskConical size={15} />Regression
+        </button>}
       </div>
       {tab === "source" && <section className="inspector-section" aria-label="Read-only source">
-        <h3>Source</h3>
+        <h3>Source <small>Python · Lines {node.start_line}–{node.end_line}</small></h3>
         {sourceLine !== null && <p className="muted">Unresolved call on line {sourceLine}</p>}
         <Suspense fallback={<pre className="source-loading">{node.body_text}</pre>}>
           <SourceEditor node={node} sourceLine={sourceLine} />
         </Suspense>
       </section>}
-      {node.kind === "function" && <section className="inspector-section" aria-label="Tests">
-        <h3>Tests</h3>
+      {node.kind === "function" && <section className="inspector-section" aria-label="Tests" hidden={tab !== "regression"}>
+        <h3>Regression</h3>
         {node.checkout_case || node.signature_case || node.reviewed_baseline
           ? <CheckoutReview key={node.id} store={props.store} node={node} terminal={props.terminal} />
           : <p className="muted">No reviewed test available for this symbol.</p>}

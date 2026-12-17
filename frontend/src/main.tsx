@@ -1,7 +1,6 @@
 import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { FolderOpen } from "lucide-react";
+import { CloudOff, FolderOpen, Menu, Network, PanelRight, RefreshCw } from "lucide-react";
 
 import { api, useResource } from "./api";
 import { useGraphSnapshot, useLastGraphSnapshot } from "./cache/graphCache";
@@ -14,7 +13,7 @@ import "./style.css";
 
 const ForceGraphScene = lazy(() => import("./components/Canvas/ForceGraphScene"));
 
-function Workspace({ graph, searchHost, demo }: { demo: boolean; graph: RepositoryGraph; searchHost: HTMLElement | null }) {
+function Workspace({ graph, demo }: { demo: boolean; graph: RepositoryGraph; }) {
   const [terminal, setTerminal] = useState<HTMLDivElement | null>(null);
   const [store] = useState(() => createHudStore(graph.repo, graph.summary));
   const selectedId = useHudStore(store, (state) => state.selectedId);
@@ -35,15 +34,14 @@ function Workspace({ graph, searchHost, demo }: { demo: boolean; graph: Reposito
   }, [impact.data, impact.loading, store]);
 
   return <main className="workspace">
-    <LeftFileRail nodes={graph.nodes} store={store} />
-    {searchHost && createPortal(
-      <SymbolSearch demo={demo} repoId={repoId} onSelect={store.selectNode} onResult={store.setSearch} />, searchHost,
-    )}
+    <LeftFileRail nodes={graph.nodes} store={store}>
+      <SymbolSearch demo={demo} repoId={repoId} selectedId={selectedId} onSelect={store.selectNode} onResult={store.setSearch} />
+    </LeftFileRail>
     <Suspense fallback={<div className="scene scene-loading" role="status">Loading 3D graph…</div>}>
       <ForceGraphScene graph={graph} store={store} />
     </Suspense>
     <Inspector
-      store={store} terminal={terminal}
+      graph={graph} store={store} terminal={terminal}
       node={node.data} nodeLoading={node.loading} nodeError={node.error}
       impact={impact.data} impactLoading={impact.loading} impactError={impact.error}
       showImpact={showImpact} onToggleImpact={() => store.setState({ showImpact: !showImpact })}
@@ -55,7 +53,8 @@ function Workspace({ graph, searchHost, demo }: { demo: boolean; graph: Reposito
 }
 
 function App() {
-  const [searchHost, setSearchHost] = useState<HTMLDivElement | null>(null);
+  const [filesOpen, setFilesOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
   const health = useResource<{ demo_mode: boolean }>("/health");
   const [revision, setRevision] = useState(0);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -87,12 +86,20 @@ function App() {
     }
   }
 
-  return <div className="app">
+  const disconnected = Boolean(repositories.error || graph.error);
+  const status = disconnected ? "Disconnected · API unreachable"
+    : graph.graph ? `${graph.graph.summary.node_count} symbols · Graph ready`
+    : repositories.loading || graph.loading ? "Connecting…" : "No repository loaded";
+
+  return <div className="app" data-files={filesOpen} data-inspector={inspectorOpen}>
     <header className="topbar">
-      <div className="brand"><h1>CodeScape</h1>
+      <div className="brand">
+        {graph.graph && <button className="icon" aria-label="Toggle files" aria-expanded={filesOpen}
+          onClick={() => setFilesOpen(!filesOpen)}><Menu size={18} /></button>}
+        <Network size={22} className="logo" /><h1>CodeScape</h1>
+        <span className="connection" data-offline={disconnected}>{status}</span>
         {health.data?.demo_mode && <span className="demo-badge">Demo · Recorded replay</span>}
       </div>
-      <div className="topbar-search" ref={setSearchHost} />
       <div className="repo-controls">
         <label htmlFor="repository">Repository</label>
         <select id="repository" value={optionValue}
@@ -106,22 +113,37 @@ function App() {
           <FolderOpen aria-hidden="true" size={15} />
           {ingesting ? "Loading showcase…" : "Load payflow-core"}
         </button>
-      </div>
-      <div className="confidence-legend" aria-label="Edge confidence">
-        <span><i />Confirmed</span><span><i />Probable</span><span><i />Unresolved</span>
+        <button className="icon" aria-label="Retry repository sync" title="Retry repository sync"
+          disabled={ingesting || repositories.loading}
+          onClick={() => disconnected ? window.location.reload() : setRevision(current => current + 1)}>
+          <RefreshCw size={16} />
+        </button>
+        {graph.graph && <button className="icon" aria-label="Toggle inspector" aria-expanded={inspectorOpen}
+          onClick={() => setInspectorOpen(!inspectorOpen)}><PanelRight size={17} /></button>}
       </div>
     </header>
     {ingestionError && <p className="error-banner" role="alert">{ingestionError}</p>}
     {graph.cached && <p className="snapshot-status" role="status">
       {graph.loading ? "Showing cached graph while checking for updates…" : "Showing cached graph. The graph API could not refresh it."}
     </p>}
-    {graph.graph && repoId !== null ? <Workspace demo={Boolean(health.data?.demo_mode)} key={`${repoId}:${graph.graph.repo.source_sha256}`} graph={graph.graph} searchHost={searchHost} /> : <main className="empty-view">
+    {graph.graph && repoId !== null ? <Workspace demo={Boolean(health.data?.demo_mode)} key={`${repoId}:${graph.graph.repo.source_sha256}`} graph={graph.graph} /> : <main className="empty-view">
       {repositories.error || graph.error ? <>
-        <h2>Could not load the workspace</h2>
-        <p role="alert">{repositories.error ?? graph.error}</p>
+        <div className="recovery">
+          <CloudOff size={36} />
+          <p role="alert">{repositories.error ?? graph.error}</p>
+          <h2>Could not load the workspace</h2>
+          <p>Check the backend connection and retry to reload the workspace.</p>
+          <button className="primary-button" onClick={() => window.location.reload()}>
+            <RefreshCw size={15} /> Retry connection
+          </button>
+          {cachedRepo && cachedRepo.id !== repoId && <button onClick={() => setSelectedId(cachedRepo.id)}>
+            Open offline snapshot · {cachedRepo.name} #{cachedRepo.id}
+          </button>}
+        </div>
       </> : restoring || repositories.loading || graph.loading || ingesting ? <p role="status">Loading workspace…</p> : <>
         <h2>Open a repository</h2>
         <p>Load payflow-core to start exploring its dependency graph.</p>
+        <button className="primary-button" onClick={loadShowcase}><FolderOpen size={16} /> Load payflow-core</button>
       </>}
     </main>}
   </div>;

@@ -105,6 +105,25 @@ try {
   ` });
   await call("Page.navigate", { url: origin });
   await poll(() => visible(".scene canvas"), "WebGL canvas");
+  // Filename headers select their own file even with a symbol-only filter.
+  const file = graph.nodes.find(n => n.kind === "file" && n.file_path === "services/auth.py");
+  assert(file);
+  await evaluate(`{
+    const input = document.querySelector('input[aria-label="Filter files and symbols"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "verify_signature");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }`);
+  await evaluate(`document.querySelector('[aria-label="Reset camera framing"]').click()`);
+  await evaluate(`document.querySelector('summary[title="services/auth.py"]').click()`);
+  await poll(() => evaluate("document.querySelector('.inspector-title h2')?.textContent")
+    .then(name => name === file.qualified_name), "filtered file selection");
+  await evaluate(`document.querySelector('[aria-label="Zoom out"]').click()`);
+  await evaluate(`document.querySelector('summary[title="services/auth.py"]').click()`);
+  await evaluate(`document.querySelector('.file-list button[title="services.auth.verify_signature"]').click()`);
+  await poll(() => evaluate("document.querySelector('.inspector-title h2')?.textContent === 'services.auth.verify_signature'"), "symbol selection");
+  await clickText("Calls");
+  await waitText("Direct callers");
+  await clickText("Source");
   const searchMode = await evaluate('document.querySelector(".search-controls select") !== null');
   assert(searchMode);
   await evaluate(`{
@@ -135,8 +154,12 @@ try {
     await select();
     assert.equal(await evaluate('document.querySelector(".search-results-heading h3")?.textContent'), "Local text");
   }
+  await evaluate(`document.querySelector('[aria-label="Dismiss results"]').click()`);
+  await poll(async () => !await visible(".search-results-heading"), "dismiss search");
   await clickText("Simulate blast radius");
   await waitText("/api/v1/stripe");
+  await clickText("Regression");
+  await poll(() => visible('.inspector section[aria-label="Tests"]:not([hidden])'), "visible tests");
   await clickText(demo ? "Replay recorded regression" : "Run reviewed regression");
   await poll(() => evaluate("window.logsReceived > 0"), "first streamed log");
   const [x,y] = await evaluate(`(() => {

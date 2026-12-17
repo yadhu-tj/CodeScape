@@ -19,7 +19,7 @@ test("camera standoff uses the fallback axis both at and within epsilon of the t
 test("a new camera flight starts from the current position and can be interrupted", () => {
   const position = new Vector3(0, 0, 100);
   const lookAt = new Vector3();
-  const flight = createCameraFlight(position, lookAt);
+  const flight = createCameraFlight(position, () => lookAt);
   flight.start(new Vector3(), 0);
   flight.tick(600, false);
   assert.deepEqual(position.toArray(), [0, 0, 70]);
@@ -35,6 +35,26 @@ test("a new camera flight starts from the current position and can be interrupte
   flight.cancel();
   flight.tick(2400, false);
   assert.deepEqual(position.toArray(), previous);
+});
+
+test("selection follows settling nodes and uses the current controls target after reset", () => {
+  const camera = new Vector3(0, 0, 100);
+  let target = new Vector3();
+  const flight = createCameraFlight(camera, () => target);
+  target = new Vector3(5, 5, 5);
+  const node = new Vector3(10, 20, 30);
+  flight.start(node, 0);
+  node.x += 10;
+  flight.tick(1200, false);
+  assert.deepEqual(target, node);
+  node.y += 2;
+  flight.tick(1300, false);
+  assert.deepEqual(target, node);
+  assert.ok(Math.abs(camera.distanceTo(node) - 40) < 1e-8);
+  flight.cancel();
+  node.y += 3;
+  flight.tick(1400, false);
+  assert.notDeepEqual(target, node);
 });
 
 test("geometry is shared and unresolved calls never enter the force graph", () => {

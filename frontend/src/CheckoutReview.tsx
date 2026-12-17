@@ -68,6 +68,7 @@ export function CheckoutReview({ store, node, terminal }: {
     stopStream.current?.();
     setStreamStatus(null);
     setReconnectingResult(false);
+    store.setState({ inspectorTab: "regression" });
     setStarted(true);
     setOpen(true);
     store.clearRun();
@@ -160,12 +161,42 @@ export function CheckoutReview({ store, node, terminal }: {
     }
   }
 
+  const tab = useHudStore(store, state => state.inspectorTab);
+  const result = run && <div className="run-result">
+    <p className="run-status" role="status" data-passed={run.classification === "PASSED"}>
+      {run.classification ?? run.status}
+    </p>
+    <p>Run #{run.id} · {run.classification && rationale[run.classification]}</p>
+    {run.blamed_node_id === nodeId && <p>Function starts at {node.file_path}:{node.start_line}
+      {failure && <> · Traceback at {node.file_path}:{failure}</>}</p>}
+    {detail && <p role="alert">{detail}</p>}
+    {run.test_code && <details className="evidence"><summary>Authored test</summary><pre>{run.test_code}</pre></details>}
+    {run.report?.baseline && <Evidence title="Baseline" evidence={run.report.baseline} />}
+    {run.report?.reproductions?.map((result, index) =>
+      <Evidence key={index} title={`Reproduction ${index + 1}`} evidence={result} />
+    )}
+    {signatureCase && run.classification === "CONFIRMED_DEFECT" && !patch &&
+      <button className="primary-button" disabled={operation !== null} onClick={() => draftReviewedPatch(run.id)}>
+        {node.replay ? "Open recorded patch" : operation === "drafting" ? "Preparing patch…" : "Prepare reviewed patch"}
+      </button>}
+    {patch && <button onClick={() => { setError(null); setReviewing(true); }}>Review patch</button>}
+    {patch && <>
+      <p className="patch-status" data-verified={patch.status === "verified"}>
+        {patch.replay ? "Recorded patch" : "Patch"} · {patch.status}
+      </p>
+      <pre className="patch-preview">{patch.unified_diff.split(/(?<=\n)/).map((line, index) =>
+        <span key={index} data-prefix={line[0]}>{line}</span>)}</pre>
+      {patch.status === "verified" && <a className="download" href={apiUrl(`/patches/${patch.id}/export`)}>Download patch</a>}
+    </>}
+  </div>;
+
   return <div>
     <p className="muted">{node.reviewed_baseline ?? (signatureCase
       ? "Signature validation regression" : "Checkout validation regression")}</p>
     <button className="primary-button" disabled={operation !== null} onClick={runCheckout}>
       {node.replay ? "Replay recorded regression" : operation === "running" ? "Running regression…" : "Run reviewed regression"}
     </button>
+    {tab === "regression" && result}
     {terminal && started && createPortal(<details className="run-terminal" open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
@@ -177,23 +208,7 @@ export function CheckoutReview({ store, node, terminal }: {
         {error && !reviewing && <p role="alert">{error}</p>}
         {operation === "running" && <p role="status">{reconnectingResult ? "Reconnecting to retrieve the run result…" : node.replay ? "Loading recorded test…" : "Running reviewed test…"}</p>}
         {logs.length > 0 && <pre aria-label="Sandbox logs" tabIndex={0}>{logs.join("\n")}</pre>}
-        {run && <div className="run-result">
-          <p className="run-status" role="status">{run.classification ?? run.status}</p>
-          {run.classification && <p>{rationale[run.classification]}</p>}
-          {run.blamed_node_id === nodeId && <p>Function starts at {node.file_path}:{node.start_line}
-            {failure && <> · Traceback at {node.file_path}:{failure}</>}</p>}
-          {detail && <p role="alert">{detail}</p>}
-          {run.test_code && <details className="evidence"><summary>Authored test</summary><pre>{run.test_code}</pre></details>}
-          {run.report?.baseline && <Evidence title="Baseline" evidence={run.report.baseline} />}
-          {run.report?.reproductions?.map((result, index) =>
-            <Evidence key={index} title={`Reproduction ${index + 1}`} evidence={result} />
-          )}
-          {signatureCase && run.classification === "CONFIRMED_DEFECT" && !patch &&
-            <button className="primary-button" disabled={operation !== null} onClick={() => draftReviewedPatch(run.id)}>
-              {node.replay ? "Open recorded patch" : operation === "drafting" ? "Preparing patch…" : "Prepare reviewed patch"}
-            </button>}
-          {patch && <button onClick={() => { setError(null); setReviewing(true); }}>Review patch</button>}
-        </div>}
+        {tab !== "regression" && result}
       </div>
     </details>, terminal)}
     {patch && reviewing && <DiffReviewModal original={node.body_text} patch={patch}
