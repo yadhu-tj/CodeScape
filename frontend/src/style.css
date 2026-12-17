@@ -281,3 +281,19 @@ svg { flex: none; }
   .demo-badge { font-size: 10px; }
   .inspector-section, .inspector-title { padding: 12px; }
 }
+
+.git-import {
+  width: min(440px, 92vw);
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 22px;
+}
+.git-import::backdrop { background: #030812b3; }
+.git-import form { display: grid; gap: 12px; }
+.git-import h2 { font-size: 17px; }
+.git-import p { color: var(--muted); }
+.git-import input { width: 100%; font-family: var(--mono); }
+.git-import [role="alert"] { color: var(--error); }
+.git-import footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }

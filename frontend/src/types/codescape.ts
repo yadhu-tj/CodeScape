@@ -1,6 +1,8 @@
 export interface Repository {
   id: number;
   name: string;
+  source_url: string | null;
+  commit_sha: string | null;
   source_sha256: string | null;
 }
 

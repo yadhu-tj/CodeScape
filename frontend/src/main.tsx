@@ -1,6 +1,6 @@
-import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
+import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CloudOff, FolderOpen, Menu, Network, PanelRight, RefreshCw } from "lucide-react";
+import { CloudOff, FolderOpen, GitBranch, Menu, Network, PanelRight, RefreshCw } from "lucide-react";
 
 import { api, useResource } from "./api";
 import { useGraphSnapshot, useLastGraphSnapshot } from "./cache/graphCache";
@@ -69,18 +69,25 @@ function App() {
   const options = repositories.data ?? (cachedRepo ? [cachedRepo] : []);
   const optionValue = options.find(({ id }) => id === repoId)?.id ?? "";
 
-  async function loadShowcase() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const loadShowcase = () => loadRepository();
+
+  async function loadRepository(source?: string) {
+    setImportError(null);
     setIngesting(true);
     setIngestionError(null);
     try {
       const repo = await api<Repository>("/repos", {
         method: "POST",
-        data: {},
+        data: source ? { source, embed: false } : {},
       });
+      if (source) dialog.current?.close();
       setSelectedId(repo.id);
       setRevision((current) => current + 1);
     } catch (error) {
-      setIngestionError(error instanceof Error ? error.message : "Repository import failed.");
+      const report = source ? setImportError : setIngestionError;
+      report(error instanceof Error ? error.message : "Repository import failed.");
     } finally {
       setIngesting(false);
     }
@@ -106,12 +113,16 @@ function App() {
           onChange={(event) => setSelectedId(Number(event.target.value))}
           disabled={!repositories.data?.length}>
           {optionValue === "" && <option value="" disabled>No repository</option>}
-          {options.map((repo) => <option key={repo.id} value={repo.id}>{repo.name} #{repo.id}</option>)}
+          {options.map((repo) => <option key={repo.id} value={repo.id}>{repo.name}{repo.source_url && repo.commit_sha && " @" + repo.commit_sha.slice(0, 8)} #{repo.id}</option>)}
         </select>
+        {health.data?.demo_mode === false && <button disabled={ingesting || repositories.loading || disconnected}
+          onClick={() => { setImportError(null); dialog.current?.showModal(); }}>
+          <GitBranch size={15} aria-hidden="true" /> Import GitHub
+        </button>}
         <button className="inline-flex items-center gap-2" onClick={loadShowcase}
           disabled={ingesting || repositories.loading || Boolean(repositories.error)}>
           <FolderOpen aria-hidden="true" size={15} />
-          {ingesting ? "Loading showcase…" : "Load payflow-core"}
+          {ingesting ? "Loading…" : "Load payflow-core"}
         </button>
         <button className="icon" aria-label="Retry repository sync" title="Retry repository sync"
           disabled={ingesting || repositories.loading}
@@ -122,6 +133,29 @@ function App() {
           onClick={() => setInspectorOpen(!inspectorOpen)}><PanelRight size={17} /></button>}
       </div>
     </header>
+    <dialog className="git-import" ref={dialog} aria-labelledby="import-title"
+      onCancel={event => { if (ingesting) event.preventDefault(); }}>
+      <form onSubmit={event => {
+        event.preventDefault();
+        const source = String(new FormData(event.currentTarget).get("source")).trim().replace(/\/$/, "");
+        if (!/^https:\/\/github\.com\/[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/.test(source)) {
+          setImportError("Enter a public GitHub repository URL without credentials, extra paths or query parameters.");
+          return;
+        }
+        void loadRepository(source);
+      }}>
+        <h2 id="import-title">Import from GitHub</h2>
+        <p>Explore the latest commit on the default branch. Import reads Python source without running it or sending it to an AI provider.</p>
+        <label htmlFor="git-source">Public repository URL</label>
+        <input id="git-source" name="source" type="url" required autoComplete="off" maxLength={500}
+          placeholder="https://github.com/owner/repository" disabled={ingesting} onChange={() => setImportError(null)} />
+        {importError && <span role="alert">{importError}</span>}
+        <footer>
+          <button type="button" disabled={ingesting} onClick={() => dialog.current?.close()}>Cancel</button>
+          <button className="primary-button" disabled={ingesting}>{ingesting ? "Importing…" : "Import repository"}</button>
+        </footer>
+      </form>
+    </dialog>
     {ingestionError && <p className="error-banner" role="alert">{ingestionError}</p>}
     {graph.cached && <p className="snapshot-status" role="status">
       {graph.loading ? "Showing cached graph while checking for updates…" : "Showing cached graph. The graph API could not refresh it."}
