@@ -192,6 +192,17 @@ the configured embedding model.
 
 ## Ingest and inspect a repository
 
+In live mode choose **Import GitHub**, paste a public repository URL such as
+https://github.com/yadhu-tj/payflow-core and choose **Import repository**.
+The selector shows the short commit and snapshot ID. This reads the default
+branch with hosted embeddings disabled. **Load payflow-core** opens the
+bundled example instead. Recorded demo mode has no GitHub import.
+
+For live terminal logs, include the exact frontend origin in the backend's
+`CORS_ORIGINS` before starting it. The browser test uses `http://127.0.0.1:5173`.
+The default `http://localhost:5173` is a different origin. See the
+[GitHub walkthrough](PHASE7_3.md) for the controlled regression.
+
 Send an empty JSON object to ingest the bundled showcase. Use the returned
 repository ID to retrieve its graph or search stored symbols.
 

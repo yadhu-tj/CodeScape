@@ -222,6 +222,12 @@ Local acceptance on 17 December 2026. [Evidence and reproduction](PHASE7_2.md). 
 | P7 | Documentation reconciliation | `[x]` | Updated provider evidence, streaming behavior and handover |
 | P8 | Clean dependency installation and regression | `[x]` | Fresh dependencies, 50 backend and 8 frontend tests, production build and live browser |
 
+### Phase 7.3 - GitHub import and real-world readiness
+
+- [x] Import a public GitHub snapshot through the live UI and display its revision.
+- [x] Verify the controlled Payflow import through Docker, streaming and export in two browsers. See [evidence](PHASE7_3.md).
+- [ ] Evaluate additional unfamiliar projects, larger graphs on hardware, independently reviewed defects and failed verification retries. Reconcile older tracker totals.
+
 ## Phase 8 — Optional Future Extensions (If Time Permits)
 > Owner: **Yadhu** · Dependency: Phase 7 complete (100% optional, non-blocking)
 
