@@ -49,6 +49,10 @@ export function CheckoutReview({ store, node, terminal }: {
   const [reviewing, setReviewing] = useState(false);
   const [streamStatus, setStreamStatus] = useState<StreamStatus | null>(null);
   const [reconnectingResult, setReconnectingResult] = useState(false);
+  const cursor = useRef(0);
+  const regressionComplete = useRef(false);
+  const [verificationLogs, setVerificationLogs] = useState<string[]>([]);
+  const [streamWarning, setStreamWarning] = useState(false);
   const stopStream = useRef<(() => void) | null>(null);
   const patch = useHudStore(store, (state) => state.patch);
   const [operation, setOperation] = useState<"running" | "drafting" | "verifying" | null>(null);
@@ -71,6 +75,10 @@ export function CheckoutReview({ store, node, terminal }: {
     store.setState({ inspectorTab: "regression" });
     setStarted(true);
     setOpen(true);
+    cursor.current = 0;
+    regressionComplete.current = false;
+    setVerificationLogs([]);
+    setStreamWarning(false);
     store.clearRun();
     setOperation("running");
     const controller = new AbortController();
@@ -83,14 +91,16 @@ export function CheckoutReview({ store, node, terminal }: {
       if (signatureCase || node.reviewed_baseline) {
         let finish: (ok: boolean) => void;
         const playback = new Promise<boolean>(resolve => { finish = resolve; });
-        stopStream.current = streamRun(apiUrl(`/runs/${result.id}/stream`), result.id, ({ event, payload }) => {
+        stopStream.current = streamRun(apiUrl(`/runs/${result.id}/stream`), result.id, ({ event, payload, seq }) => {
           if (store.getState().selectedId !== nodeId) return;
+          cursor.current = seq;
           if (event === "container_log" && typeof payload.line === "string") {
             store.appendLogLines([payload.line]);
           }
           if (event === "chaos_test_completed") {
             stopStream.current?.();
             setStreamStatus(null);
+            regressionComplete.current = true;
             finish(true);
           }
         }, status => {
@@ -147,17 +157,58 @@ export function CheckoutReview({ store, node, terminal }: {
 
   async function verifyPatch(candidate: PatchProposal) {
     setError(null);
+    if (!run) return;
     setOperation("verifying");
     const controller = new AbortController();
     activeRun.current = controller;
     const { signal } = controller;
+    stopStream.current?.();
+    setVerificationLogs([]);
+    setStreamWarning(false);
+    // The POST owns the verdict. Drain the event stream independently so
+    // a slow or unavailable socket cannot hide a successful verification.
+    let finish!: (complete: boolean) => void;
+    const drained = new Promise<boolean>(resolve => { finish = resolve; });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (!candidate.replay) {
+      signal.addEventListener("abort", () => finish(false), { once: true });
+      stopStream.current = streamRun(apiUrl(`/runs/${run.id}/stream`), run.id, ({ seq, event, payload }) => {
+        if (!isCurrent(signal)) return;
+        cursor.current = seq;
+        if (event === "chaos_test_completed") regressionComplete.current = true;
+        if (event === "container_log" && typeof payload.line === "string") {
+          const line = payload.line;
+          store.appendLogLines([line]);
+          if (regressionComplete.current) setVerificationLogs(lines => [...lines, line].slice(-1000));
+        }
+        if (event === "patch_verification_completed" && payload.patch_id === candidate.id) {
+          finish(true);
+          stopStream.current?.();
+          setStreamStatus(null);
+        }
+      }, status => {
+        setStreamStatus(status);
+        if (status === "disconnected") finish(false);
+      }, cursor.current);
+    }
     try {
       const verified = await api<PatchProposal>(`/patches/${candidate.id}/verify`, { method: "POST", signal });
-      if (isCurrent(signal)) store.setState({ patch: verified });
+      if (!isCurrent(signal)) return;
+      store.setState({ patch: verified });
+      if (!candidate.replay) {
+        timer = setTimeout(() => finish(false), 4000);
+        const complete = await drained;
+        if (isCurrent(signal)) setStreamWarning(!complete);
+      }
     } catch (error) {
       if (isCurrent(signal)) setError(error instanceof Error ? error.message : "Verification failed to start.");
     } finally {
-      if (isCurrent(signal)) setOperation(null);
+      clearTimeout(timer);
+      if (isCurrent(signal)) {
+        stopStream.current?.();
+        setStreamStatus(null);
+        setOperation(null);
+      }
     }
   }
 
@@ -212,6 +263,7 @@ export function CheckoutReview({ store, node, terminal }: {
       </div>
     </details>, terminal)}
     {patch && reviewing && <DiffReviewModal original={node.body_text} patch={patch}
+      logs={verificationLogs} incomplete={streamWarning}
       verifying={operation === "verifying"} error={error}
       onVerify={() => verifyPatch(patch)} onClose={() => setReviewing(false)} />}
   </div>;

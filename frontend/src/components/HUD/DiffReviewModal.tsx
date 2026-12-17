@@ -4,10 +4,12 @@ import type { PatchProposal } from "../../types/codescape";
 
 const SourceDiff = lazy(() => import("../../SourceEditor").then(({ SourceDiff }) => ({ default: SourceDiff })));
 
-export function DiffReviewModal({ original, patch, verifying, onVerify, onClose, error }: {
+export function DiffReviewModal({ original, patch, verifying, logs, incomplete, onVerify, onClose, error }: {
   original: string;
   patch: PatchProposal;
   verifying: boolean;
+  logs: string[];
+  incomplete: boolean;
   onVerify: () => void;
   onClose: () => void;
   error: string | null;
@@ -37,6 +39,11 @@ export function DiffReviewModal({ original, patch, verifying, onVerify, onClose,
       <summary>Unified diff</summary>
       <pre className="patch-diff">{patch.unified_diff}</pre>
     </details>
+    {logs.length > 0 && <details open className="evidence">
+      <summary>Verification logs</summary>
+      <pre aria-label="Verification logs">{logs.join("\n")}</pre>
+    </details>}
+    {incomplete && <p role="status">Verification logs may be incomplete. Showing the server result.</p>}
     <footer aria-live="polite">
       {patch.status === "verified" ? <>
         <strong className="verified">{patch.replay ? "Recorded verification" : "Verified by execution"}{passed > 0 && ` · ${passed} tests passed`}</strong>

@@ -24,10 +24,11 @@ function parseEvent(raw: unknown, runId: number, cursor: number): RunEvent | nul
 
 export function streamRun(
   endpoint: string, runId: number, onEvent: (event: RunEvent) => void, onStatus: (status: StreamStatus) => void,
+  afterSeq = 0,
 ) {
   const url = new URL(endpoint, window.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  let cursor = 0;
+  let cursor = afterSeq;
   let attempts = 0;
   let timer: ReturnType<typeof setTimeout>;
   let socket: WebSocket;
