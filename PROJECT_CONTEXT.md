@@ -139,7 +139,7 @@ CodeScape uses a deterministic McCabe-style metric. For each function, start at 
 
 - Add an Alembic initial baseline immediately after SQLAlchemy models are defined and before verifying PostgreSQL tables/indexes. Apply the migration to a fresh database; Alembic is the schema source of truth, not `create_all()`.
 - The in-memory `asyncio.Queue` fallback is for single-process local development only. Redis pub/sub is also not a durable job queue; document job-loss/restart behaviour or add durable job state in PostgreSQL.
-- Treat model IDs, SDK versions, embedding dimensions and provider quotas as configuration to verify during setup, not immutable guarantees. Keep the configured embedding dimension consistent with the database vector column and validate it at startup. During Phase 1/P2 integration setup, run a `google-genai` smoke test against the configured reasoning model (`gemini-3.8-flash`), summary model (`gemini-3.5-flash-lite`) and embedding model (`gemini-embedding-2`): verify authentication, model access, SDK compatibility and minimal generation/embedding calls. These IDs are proposed defaults and must be changed if unavailable to the account or SDK. Assert `len(vector) == 768` for every returned embedding before any insert into `nodes.embedding vector(768)`. Do not make normal application startup depend on a live provider call; startup validates configuration/schema dimension, while the explicit setup smoke test validates live access.
+- Treat model IDs, SDK versions, embedding dimensions and provider quotas as configuration to verify during setup, not immutable guarantees. Keep the configured embedding dimension consistent with the database vector column and validate it at startup. During Phase 1/P2 integration setup, run a `google-genai` smoke test against the configured reasoning model (`gemini-3.5-flash-lite`), summary model (`gemini-3.5-flash-lite`) and embedding model (`gemini-embedding-2`): verify authentication, model access, SDK compatibility and minimal generation/embedding calls. These IDs are the defaults and can be overridden if the account or SDK requires a different model. Assert `len(vector) == 768` for every returned embedding before any insert into `nodes.embedding vector(768)`. Do not make normal application startup depend on a live provider call; startup validates configuration/schema dimension, while the explicit setup smoke test validates live access.
 - Use one canonical WebSocket event envelope across `queue_service.py`, `routes/runs.py` and `frontend/src/services/ws.ts`: `{"run_id": int, "seq": int, "event": str, "ts": ISO-8601 UTC string, "payload": object}`. `seq` is strictly increasing per run; the frontend resumes with `?after_seq=<last_seen_seq>`. Persist events in PostgreSQL `run_events` so reconnect/replay works even when Redis pub/sub or the process is unavailable. Redis pub/sub and the in-memory queue are live fan-out transports, not the source of replay history.
 - Treat the `payflow-core` four-test baseline and generated chaos case as separate suites. `payflow-core/tests/test_payflow.py` contains exactly the four passing baseline regression tests and must pass on the unpatched repository. The malformed-signature defect case belongs only in the generated `/workspace/test_run/test_chaos.py`; patch verification runs that chaos test plus `/workspace/repo/tests/`.
 - `seed_demo.py` must be idempotent and safe to rerun after any `payflow-core` re-ingestion. Because deleting/recreating `nodes` cascades to `chaos_runs` and `patches`, the supported recovery sequence after re-ingestion is to resolve the newly created node IDs and rerun `seed_demo.py` in a transaction; use unique `seed_key` values on `chaos_runs` and `patches` with transactional upserts so repeated runs leave one current demo run and patch rather than duplicates. The demo is not considered ready until this reseed and integrity check pass.
@@ -165,7 +165,7 @@ CodeScape uses a deterministic McCabe-style metric. For each function, start at 
 | **Queue & Pub/Sub** | Redis (`redis.asyncio`) + `asyncio.Queue` Fallback | Chaos job dispatch and live container log fan-out to WebSockets (zero-daemon local fallback) |
 | **Container Sandbox** | Docker Engine + Python `docker` SDK | Ephemeral, `--network none`, resource-capped `pytest` execution |
 | **AI SDK (Official)** | Google GenAI SDK (`google-genai`) | Unified client behind `AIProvider` interface (DO NOT use deprecated `google-generativeai`) |
-| **LLM (Reasoning/Code)** | Configurable provider model (proposed default: `gemini-3.8-flash`) | Chaos test generation and replacement function patch drafting; verify availability before use |
+| **LLM (Reasoning/Code)** | Configurable provider model (default `gemini-3.5-flash-lite`) | Chaos test generation and replacement function patch drafting; verify availability before use |
 | **LLM (Fast Summary)** | Configurable provider model (proposed default: `gemini-3.5-flash-lite`) | Graph-RAG structural context synthesis; verify availability before use |
 | **Embedding Model** | Configurable provider model (proposed default: `gemini-embedding-2`) | Code embeddings stored as `vector(768)` in v1; verify the selected model supports 768 dimensions before implementation freeze |
 
@@ -191,7 +191,7 @@ FastAPI Async Backend (Port 8000)
     ▼                              ▼                            ▼
 PostgreSQL + pgvector        Docker Daemon               AIProvider Interface
 (Single unified DB:          (Ephemeral Chaos Worker:    (Redacted Excerpts Only:
- nodes, edges, vectors,       --network none,             configured reasoning model (proposed default: gemini-3.8-flash),
+ nodes, edges, vectors,       --network none,             configured reasoning model (default gemini-3.5-flash-lite),
  chaos_runs, patches)         /workspace/repo :ro,        configured summary model (proposed default: gemini-3.5-flash-lite),
                               /workspace/test_run :rw)    configured embedding model (proposed default: gemini-embedding-2) @ 768d)
 
@@ -638,7 +638,7 @@ DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/codescape
 AI_PROVIDER=gemini
 GEMINI_API_KEY=your_gemini_api_key_here
 # Proposed defaults: verify model access and output dimension before use.
-GEMINI_REASONING_MODEL=gemini-3.8-flash
+GEMINI_REASONING_MODEL=gemini-3.5-flash-lite
 GEMINI_SUMMARY_MODEL=gemini-3.5-flash-lite
 GEMINI_EMBEDDING_MODEL=gemini-embedding-2
 EMBEDDING_DIMENSIONS=768

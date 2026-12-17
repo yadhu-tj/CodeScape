@@ -6,11 +6,13 @@ As codebases grow, routes, services, and callbacks make it difficult to understa
 
 ## Development status
 
+For a new session, start with [AGENTS.md](AGENTS.md) and the [current handover](docs/SESSION_HANDOVER.md). See the [decision log](docs/DECISION_LOG.md) for architectural tradeoffs and the [recovery check](docs/RECOVERY.md) when changing accounts.
+
 | Capability | Status |
 |---|---|
 | Showcase repository, reviewed contract, and sandbox image | Implemented and verified |
 | Async PostgreSQL schema, FastAPI health endpoint, and persistent event broker | Implemented |
-| Gemini provider and 768-dimensional embeddings | In progress. Live reasoning, summary, and embedding checks passed with the locally configured models. Test generation remains pending. |
+| Gemini provider and 768-dimensional embeddings | Gemini 3.5 Flash-Lite is the default for reasoning and summaries. Synthetic generation and drafting passed. Generated tests are advisory. Developers review and verify each generated patch. |
 | Python repository ingestion, graph API, and local symbol search | Implemented |
 | Hybrid graph search and blast-radius analysis | Implemented |
 | Sandbox triage and patch verification | Reviewed showcase workflow and advisory generated tests |
@@ -125,7 +127,12 @@ python backend/utils/build_sandbox.py --prepare-only --manifest path/to/reviewed
 
 Queued runs are local background jobs. Poll `GET /api/v1/runs/{id}` or read run
 events at `/api/v1/runs/{id}/stream?after_seq=0`. Events are stored in PostgreSQL
-for replay. If the API stops during execution, start a new run. Verification
+for replay. During live patch verification the review dialog resumes the run
+stream after the last received sequence. If logs are incomplete the dialog warns
+you and still displays the HTTP verification result. Recorded verification uses
+historical evidence only. See [Phase 7.2 checks](PHASE7_2.md).
+
+If the API stops during execution, start a new run. Verification
 runs both the regression and baseline against a read-only overlay in a fresh
 container. Docker isolation and structured reports provide bounded execution
 evidence. Repository code and tests share the pytest process.
