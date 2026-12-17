@@ -11,16 +11,10 @@ const demo = process.argv.includes("--demo");
 const origin = "http://127.0.0.1:" + (process.env.PREVIEW_PORT ?? "5173");
 const get = async path => (await (await fetch(origin + "/api/v1" + path)).json()).data;
 assert.equal((await get("/health")).demo_mode, demo);
-const repo = (await get("/repos")).at(-1);
-assert.equal(repo.name, "payflow-core");
-const graph = await get("/repos/" + repo.id + "/graph");
-const dispatcher = graph.nodes.find(n => n.qualified_name === "services.dispatcher.dispatch_event");
-assert(graph.edges.some(e => e.src_node_id === dispatcher.id && e.confidence === "unresolved" &&
-  e.dst_node_id === null && e.raw_callee_expr === "handler(payload)"));
-const objects = createSceneObjects(graph);
-const stub = objects.stubs.find(({ edge }) => edge.src_node_id === dispatcher.id && edge.raw_callee_expr === "handler(payload)");
-assert(stub.line.material.isLineDashedMaterial && stub.line.geometry.getAttribute("lineDistance"));
-objects.dispose();
+const github = process.argv.includes("--github");
+assert(!(github && demo), "GitHub import requires live mode");
+const source = "https://github.com/yadhu-tj/payflow-core";
+const previous = github ? await get("/repos") : [];
 const profile = await mkdtemp(join(tmpdir(), "codescape-phase7-"));
 const chrome = spawn(process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", [
   "--headless=new", "--remote-debugging-port=0", "--window-size=1440,900", "--disable-background-networking",
@@ -130,7 +124,35 @@ try {
     await waitText("Open a repository");
   }
   await call("Page.navigate", { url: origin });
+  if (github) {
+    await waitText("Import GitHub");
+    await clickText("Import GitHub");
+    await evaluate('document.querySelector("#git-source").value = "https://example.org/test/repo"');
+    await clickText("Import repository");
+    await waitText("Enter a public GitHub repository URL");
+    await evaluate(`document.querySelector("#git-source").value = ${JSON.stringify(source)}`);
+    await clickText("Import repository");
+    await poll(() => evaluate('!document.querySelector(".git-import").open'), "GitHub import", 60000);
+  }
   await poll(() => visible(".scene canvas"), "WebGL canvas");
+  const repo = (await get("/repos")).at(-1);
+  assert.equal(repo.name, "payflow-core");
+  const graph = await get("/repos/" + repo.id + "/graph");
+  const dispatcher = graph.nodes.find(n => n.qualified_name === "services.dispatcher.dispatch_event");
+  assert(graph.edges.some(e => e.src_node_id === dispatcher.id && e.confidence === "unresolved" &&
+    e.dst_node_id === null && e.raw_callee_expr === "handler(payload)"));
+  const objects = createSceneObjects(graph);
+  const stub = objects.stubs.find(({ edge }) => edge.src_node_id === dispatcher.id && edge.raw_callee_expr === "handler(payload)");
+  assert(stub.line.material.isLineDashedMaterial && stub.line.geometry.getAttribute("lineDistance"));
+  objects.dispose();
+  if (github) {
+    assert.equal(repo.source_url, source);
+    assert.match(repo.commit_sha, /^[a-f0-9]{40}$/);
+    assert(!previous.some(item => item.id === repo.id));
+    assert.equal(graph.repo.source_sha256, "1f0148b81261f9703dc8982b86df5ce8309781f5bce3d2c9c019edb2ca514fe9");
+    await poll(() => evaluate('document.querySelector("#repository").selectedOptions[0]?.textContent')
+      .then(label => label?.includes("@" + repo.commit_sha.slice(0, 8) + " #" + repo.id)), "selected Git revision");
+  }
   // Filename headers select their own file even with a symbol-only filter.
   const file = graph.nodes.find(n => n.kind === "file" && n.file_path === "services/auth.py");
   assert(file);
@@ -208,7 +230,8 @@ try {
     await delay(24);
   }
   await mouse("mouseReleased", 80);
-  await waitText("CONFIRMED_DEFECT");
+  // Three fresh containers may collectively exceed the default UI wait.
+  await poll(() => hasText("CONFIRMED_DEFECT"), "confirmed regression", demo ? 15000 : 45000);
   await poll(() => evaluate("window.done"), "telemetry completion");
   await waitText("Function starts at services/auth.py:20");
   if (demo) await waitText("Traceback at services/auth.py:32");
