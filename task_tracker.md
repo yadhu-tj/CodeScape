@@ -53,7 +53,7 @@
 | 1.8 | `backend/models/patch.py` — `Patch` ORM model | Yadhu | `[x]` | Stores `replacement_code`, `unified_diff`, `verification_report` |
 | 1.9 | `backend/schemas/common.py` — Standard `{success, data, message}` response helpers | Yadhu | `[x]` | Used across all FastAPI endpoints |
 | 1.10 | `backend/utils/redaction.py` — Secret & token scrubber before LLM calls | Yadhu | `[x]` | Regression tests cover triple-quoted secrets, truncated excerpts, and existing single-line assignments. |
-| 1.11 | `backend/services/ai_provider.py` — Abstract `AIProvider` + `GeminiProvider` (`google-genai`) + `OllamaProvider` stub | Yadhu | `[~]` | Flash-Lite reasoning and summary checks and the 768-value embedding check passed. A direct 3.8 Flash request returned text after 70.1 seconds. 3.6 Flash and 4 Hydrogen returned HTTP 503 in isolated tests. One retry on 503 and one opt-in draft fallback share the 30-second draft deadline. Simulated fallback passed. Live fallback and structured drafts with 3.8 Flash remain unverified. Test generation directs callers to reviewed fixtures. |
+| 1.11 | `backend/services/ai_provider.py` — Abstract `AIProvider` + `GeminiProvider` (`google-genai`) + `OllamaProvider` stub | Yadhu | `[~]` | Flash-Lite reasoning and summary checks and the 768-value embedding check passed. A direct 3.8 Flash request returned text after 70.1 seconds. 3.6 Flash and 4 Hydrogen returned HTTP 503 in isolated tests. One retry on 503 and one opt-in draft fallback share the 30-second draft deadline. Flash-Lite generated a parseable advisory test and structured draft. Two simulated 503s followed by live fallback passed. Two direct 3.8 Flash drafts timed out. See Phase 7.2. |
 | 1.12 | `backend/services/queue_service.py` + `RunEvent` model — durable event persistence and live fan-out | Yadhu | `[x]` | Persist canonical `{run_id, seq, event, ts, payload}` events in PostgreSQL; Redis/in-memory queue are transports only; replay after `?after_seq=` **2026-11-21:** Verified 12 concurrent writes, cursor replay and local live delivery. **2026-11-26:** Redis 7.0.15 delivered a live notification across separate broker instances. PostgreSQL replay returned the same event with Redis disabled. |
 | 1.13 | `backend/main.py` — FastAPI app entry, lifespan `init_db()`, CORS, `--demo` CLI flag | Yadhu | `[x]` | Restrict CORS to `http://localhost:5173`; shared `create_app(demo_mode=None)` supports `python main.py --demo` and `uvicorn main:app` via `DEMO_MODE`; CLI flag explicitly enables demo mode |
 | 1.14 | Verify PostgreSQL tables, constraints and `pgvector` HNSW index | Yadhu | `[x]` | Execute only after task 1.15 baseline migration is applied; verify all six tables, constraints and indexes |
@@ -207,9 +207,20 @@ These follow-up tasks are tracked separately from the original Phase 7 checklist
 | S6 | Clarify source locations and narrow-screen diffs | `[x]` | Distinguish the function at line 20 from the failure at line 32 and check patch readability in a narrow window. |
 | S7 | Repeat the audit | `[x]` | Run backend, frontend, build and browser checks for live and recorded workflows. Document results against the Phase 7 baseline. |
 
-### Separate follow-up — Patch verification streaming
+### Phase 7.2 — Final polish and integration
 
-- [ ] **PV1** — Stream verification logs and completion to the review UI. The regression socket closes at event 205 in the benchmark. Events 206–209 arrive later in storage. Resume from the actual last sequence for the selected run, display all verification logs and the final status exactly once, and test reconnects and cancellation without duplicating regression logs. Preserve the existing result retrieval fallback.
+Local acceptance on 17 December 2026. [Evidence and reproduction](PHASE7_2.md). These checks are separate from the historical package counts.
+
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| P1 | Redesigned workspace with live Docker | `[x]` | Navigation, regression, review, verification and export |
+| P2 / PV1 | Stream live patch verification | `[x]` | Three displayed logs, one completion, reconnect and HTTP fallback |
+| P3 | Unfamiliar repositories | `[x]` | Click and Requests source, exact qualified lookup fixed |
+| P4 | Validate the selected reasoning model | `[x]` | Flash-Lite passed the synthetic test and patch draft checks and is now the default. Developers review and verify each generated patch. [Evidence](PHASE7_2.md) |
+| P5 | Loading, empty, error and recovery states | `[x]` | Blocked request, retry, empty response, successful reload |
+| P6 | Responsive and accessibility smoke checks | `[x]` | Three widths, visible control labels and inline diff |
+| P7 | Documentation reconciliation | `[x]` | Updated provider evidence, streaming behavior and handover |
+| P8 | Clean dependency installation and regression | `[x]` | Fresh dependencies, 50 backend and 8 frontend tests, production build and live browser |
 
 ## Phase 8 — Optional Future Extensions (If Time Permits)
 > Owner: **Yadhu** · Dependency: Phase 7 complete (100% optional, non-blocking)

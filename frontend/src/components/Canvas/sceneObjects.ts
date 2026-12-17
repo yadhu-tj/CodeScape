@@ -121,25 +121,42 @@ export function cameraStandoff(camera: Vector3, target: Vector3, distance = 40) 
   return direction.normalize().multiplyScalar(distance).add(target);
 }
 
-export function createCameraFlight(position: Vector3, lookAt: Vector3) {
+export function createCameraFlight(position: Vector3, getTarget: () => Vector3) {
+  // Controls may replace their target after zoomToFit or cameraPosition.
+  // Track the rendered node as the simulation settles, until manual navigation.
+  let tracked: Vector3 | null = null;
+  const previous = new Vector3();
+  const delta = new Vector3();
   let flight: {
     started: number; from: Vector3; to: Vector3; fromTarget: Vector3; toTarget: Vector3;
   } | null = null;
   return {
     start(target: Vector3, now: number, distance = 40) {
+      tracked = target;
+      previous.copy(target);
       flight = {
         started: now, from: position.clone(), to: cameraStandoff(position, target, distance),
-        fromTarget: lookAt.clone(), toTarget: target.clone(),
+        fromTarget: getTarget().clone(), toTarget: target.clone(),
       };
     },
     tick(now: number, reducedMotion: boolean) {
-      if (!flight) return;
+      if (!tracked) return;
+      const lookAt = getTarget();
+      delta.subVectors(tracked, previous);
+      previous.copy(tracked);
+      if (!flight) {
+        position.add(delta);
+        lookAt.add(delta);
+        return;
+      }
+      flight.to.add(delta);
+      flight.toTarget.copy(tracked);
       const elapsed = reducedMotion ? 1 : Math.min(1, (now - flight.started) / 1200);
       const t = elapsed * elapsed * (3 - 2 * elapsed);
       position.lerpVectors(flight.from, flight.to, t);
       lookAt.lerpVectors(flight.fromTarget, flight.toTarget, t);
       if (elapsed === 1) flight = null;
     },
-    cancel() { flight = null; },
+    cancel() { tracked = null; flight = null; },
   };
 }

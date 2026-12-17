@@ -83,7 +83,7 @@ try {
   await call("Page.addScriptToEvaluateOnNewDocument", { source: `
 
     window.framesMs = [];
-    window.logsReceived = 0;
+    window.logsReceived = 0; window.verifyLines = []; window.completions = 0; window.seq = [];
     let last = null;
     const sample = now => {
       if (window.done) return;
@@ -96,15 +96,67 @@ try {
       constructor(...args) {
         super(...args);
         this.addEventListener('message', ({data}) => {
-          const {event} = JSON.parse(data);
+          const {event,seq,payload} = JSON.parse(data);
+          window.seq.push(seq);
+          if (window.done && event === "container_log") window.verifyLines.push(payload.line);
+          if (event === "patch_verification_completed") window.completions++;
           if (event === "container_log" && !window.logsReceived++) requestAnimationFrame(sample);
           if (event === "chaos_test_completed") window.done = true;
         });
       }
     };
   ` });
+  if (demo) {
+    // Exercise first-load failure and empty state before Chrome caches a graph.
+    await call("Network.enable");
+    await call("Network.setBlockedURLs", { urls: ["*/api/v1/repos"] });
+    await call("Page.navigate", { url: origin });
+    await waitText("Could not load the workspace");
+    await call("Network.setBlockedURLs", { urls: [] });
+    await call("Page.addScriptToEvaluateOnNewDocument", { source: `
+      if (!sessionStorage.checkedEmpty) {
+        sessionStorage.checkedEmpty = "1";
+        const open = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function(method, path, ...rest) {
+          if (method === "GET" && path.endsWith("/api/v1/repos")) {
+            const blob = new Blob([JSON.stringify({success:true,data:[]})],{type:"application/json"});
+            path = URL.createObjectURL(blob);
+          }
+          return open.call(this,method,path,...rest);
+        };
+      }
+    ` });
+    await clickText("Retry connection");
+    await waitText("Open a repository");
+  }
   await call("Page.navigate", { url: origin });
   await poll(() => visible(".scene canvas"), "WebGL canvas");
+  // Filename headers select their own file even with a symbol-only filter.
+  const file = graph.nodes.find(n => n.kind === "file" && n.file_path === "services/auth.py");
+  assert(file);
+  await evaluate(`{
+    const input = document.querySelector('input[aria-label="Filter files and symbols"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "verify_signature");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }`);
+  await evaluate(`document.querySelector('[aria-label="Reset camera framing"]').click()`);
+  await evaluate(`document.querySelector('summary[title="services/auth.py"]').click()`);
+  await poll(() => evaluate("document.querySelector('.inspector-title h2')?.textContent")
+    .then(name => name === file.qualified_name), "filtered file selection");
+  await evaluate(`document.querySelector('[aria-label="Zoom out"]').click()`);
+  await evaluate(`document.querySelector('summary[title="services/auth.py"]').click()`);
+  await evaluate(`document.querySelector('.file-list button[title="services.auth.verify_signature"]').click()`);
+  await poll(() => evaluate("document.querySelector('.inspector-title h2')?.textContent === 'services.auth.verify_signature'"), "symbol selection");
+  await clickText("Calls");
+  await waitText("Direct callers");
+  await clickText("Source");
+  for (const width of [390, 798, 1440]) {
+    await call("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await poll(() => evaluate("document.documentElement.scrollWidth <= innerWidth"), "fit viewport " + width);
+  }
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('button,input,select')].filter(el =>
+    el.getClientRects().length && !el.innerText.trim() && !el.getAttribute('aria-label') && !el.labels?.length
+  ).map(el => el.outerHTML.slice(0,100))`), []);
   const searchMode = await evaluate('document.querySelector(".search-controls select") !== null');
   assert(searchMode);
   await evaluate(`{
@@ -135,8 +187,12 @@ try {
     await select();
     assert.equal(await evaluate('document.querySelector(".search-results-heading h3")?.textContent'), "Local text");
   }
+  await evaluate(`document.querySelector('[aria-label="Dismiss results"]').click()`);
+  await poll(async () => !await visible(".search-results-heading"), "dismiss search");
   await clickText("Simulate blast radius");
   await waitText("/api/v1/stripe");
+  await clickText("Regression");
+  await poll(() => visible('.inspector section[aria-label="Tests"]:not([hidden])'), "visible tests");
   await clickText(demo ? "Replay recorded regression" : "Run reviewed regression");
   await poll(() => evaluate("window.logsReceived > 0"), "first streamed log");
   const [x,y] = await evaluate(`(() => {
@@ -162,6 +218,23 @@ try {
   await call("Emulation.setDeviceMetricsOverride", { width: 798, height: 850, deviceScaleFactor: 1, mobile: false });
   await poll(() => visible(".diff-modal .monaco-diff-editor:not(.side-by-side)"), "narrow inline diff");
   await call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  const offlineVerification = !demo && process.argv.includes("--offline-verification");
+  if (offlineVerification) {
+    await evaluate('window.WebSocket = class { constructor() { throw new Error("Unavailable"); } }');
+  } else if (!demo && process.argv.includes("--disconnect")) {
+    await evaluate(`{
+      const Native = window.WebSocket;
+      window.WebSocket = class extends Native {
+        constructor(...args) {
+          super(...args);
+          if (!window.interrupted) {
+            window.interrupted = true;
+            this.addEventListener("open", () => this.close());
+          }
+        }
+      };
+    }`);
+  }
   await clickText(demo ? "Show recorded verification" : "Verify patch in sandbox");
   await waitText("11 tests passed");
   assert.equal(await evaluate("document.querySelector('.diff-modal a').textContent"), "Export .patch");
@@ -169,6 +242,15 @@ try {
     const response = await fetch(document.querySelector(".diff-modal a").href);
     return response.ok && await response.text() === document.querySelector(".patch-diff").textContent;
   })()`));
+  if (offlineVerification) {
+    await waitText("Verification logs may be incomplete");
+  } else if (!demo) {
+    if (process.argv.includes("--disconnect")) assert.equal(await evaluate("window.interrupted"), true);
+    await poll(() => evaluate("window.completions === 1 && window.verifyLines.length > 0"), "verification events");
+    await poll(() => evaluate(`document.querySelector('pre[aria-label="Verification logs"]')?.textContent === window.verifyLines.join("\\n")`), "verification log contents");
+  }
+  assert.equal(await evaluate("window.seq.every((seq,i) => seq === i+1)"), true);
+  console.log(await evaluate("({events:window.seq.length,verificationLogs:window.verifyLines.length,completions:window.completions})"));
   const frames = await evaluate("window.framesMs");
   const logs = await evaluate("window.logsReceived");
   assert(logs > 0 && frames.length > 0);

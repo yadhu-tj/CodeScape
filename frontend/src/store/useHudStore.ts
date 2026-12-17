@@ -11,7 +11,7 @@ export interface CanvasController {
   setNodeState(id: number, state: VisualNodeState): void;
 }
 
-export type InspectorTab = "source" | "calls";
+export type InspectorTab = "source" | "calls" | "regression";
 
 interface HudState {
   repository: Repository;

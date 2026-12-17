@@ -28,7 +28,29 @@ test("stream resumes at the last sequence and bounds unsuccessful retries", t =>
   socket.close();
   assert.equal(states.at(-1), "disconnected");
   stop();
+  // Verification on the same run resumes without replaying earlier logs.
+  const verify = streamRun("/stream", 7, e => events.push(e.seq), () => {}, events.at(-1));
+  assert.equal(socket.cursor, "1");
+  socket.onmessage({data});
+  socket.onmessage({data: data.replace('"seq":1', '"seq":2')});
+  assert.deepEqual(events, [1, 2]);
+  socket.close();
+  verify();
+  const previous = socket;
+  t.mock.timers.tick(8000);
+  assert.equal(socket, previous);
+  // A later attempt on the same run ignores a duplicate, even after cancellation.
+  const again = streamRun("/stream", 7, e => events.push(e.seq), () => {}, events.at(-1));
+  assert.equal(socket.cursor, "2");
+  socket.onmessage({data: data.replace('"seq":1', '"seq":2')});
+  socket.onmessage({data: data.replace('"seq":1', '"seq":3')});
+  again();
+  socket.onmessage({data: data.replace('"seq":1', '"seq":4')});
+  assert.deepEqual(events, [1, 2, 3]);
   const cancel = open();
+  assert.equal(socket.cursor, "0");
+  socket.onmessage({data: data.replace('"run_id":7', '"run_id":8')});
+  assert.deepEqual(events, [1, 2, 3]);
   socket.onclose({code: 1008});
   assert.equal(states.at(-1), "disconnected");
   cancel();

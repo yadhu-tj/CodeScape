@@ -1,6 +1,7 @@
+import { Focus, ZoomOut } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import ForceGraph3D, { type ForceGraphMethods, type LinkObject, type NodeObject } from "react-force-graph-3d";
-import { Raycaster, Vector2, Vector3 } from "three";
+import { Raycaster, Vector2 } from "three";
 import type { TrackballControls } from "three/addons/controls/TrackballControls.js";
 
 import { useHudStore, type CanvasController, type HudStore } from "../../store/useHudStore";
@@ -17,19 +18,58 @@ function Legend({ store }: { store: HudStore }) {
   const impact = useHudStore(store, (state) => state.blastRadius);
   const summary = useHudStore(store, (state) => state.summary);
 
-  return <div className="scene-legend">
-    <span>{summary.node_count} symbols</span>
-    {impact && <>
-      <span><i style={{ background: sceneColors.impacted }} /> Impacted</span>
-      <span><i style={{ background: sceneColors.tests }} /> Test callers</span>
-    </>}
-  </div>;
+  const repo = useHudStore(store, state => state.repository);
+  const verified = useHudStore(store, state => state.patch?.status === "verified");
+  const runId = useHudStore(store, state => state.run?.id);
+  const selected = useHudStore(store, state => state.selectedId);
+  const showUnresolved = useHudStore(store, state => state.showUnresolved);
+  const [expanded, setExpanded] = useState(true);
+  const impacted = impact && [...Object.values(impact.impacted_nodes_by_depth),
+    ...Object.values(impact.impacted_test_callers_by_depth)].flat().length;
+
+  return <>
+    <div className="scene-caption">
+      {verified && runId ? `Run #${runId} · Patch verified`
+        : impact ? `Blast radius · ${impacted} callers · ${impact.impacted_entrypoints.length} ${impact.impacted_entrypoints.length === 1 ? "entrypoint" : "entrypoints"}`
+        : `${repo.name} #${repo.id} · ${summary.route_count} routes`}
+    </div>
+    <div className="scene-legend">
+      <div className="legend-heading">
+        {summary.node_count} symbols
+        <button className="text-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Hide key" : "Show key"}
+        </button>
+      </div>
+      {expanded && <>
+        <div className="legend-row">Nodes
+          <span><i className="directory-key" />By folder</span>
+          {selected !== null && <span><i style={{ background: sceneColors.focused }} />Selected</span>}
+          {impact && <>
+            <span><i style={{ background: sceneColors.impacted }} />Impacted</span>
+            <span><i style={{ background: sceneColors.tests }} />Test callers</span>
+          </>}
+        </div>
+        <div className="legend-row confidence-legend">Edges
+          <span><i />Confirmed</span><span><i />Probable</span>
+          <button className="text-button" aria-pressed={showUnresolved}
+            onClick={() => store.setState({ showUnresolved: !showUnresolved })}>
+            <i />Unresolved ({summary.calls_by_confidence.unresolved ?? 0})
+          </button>
+        </div>
+      </>}
+    </div>
+    <div className="graph-hint">
+      <span>Left-drag to rotate · Scroll to zoom · Right-drag to pan</span>
+      <span>Drag to rotate · Pinch to zoom · Tap to inspect</span>
+    </div>
+  </>;
 }
 
 const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; store: HudStore }) {
   const viewport = useRef<HTMLDivElement>(null);
   const tooltip = useRef<HTMLDivElement>(null);
   const graphRef = useRef<GraphMethods>();
+  const stopFocus = useRef<() => void>();
   const stubPick = useRef<(event: MouseEvent) => boolean>();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const objects = useMemo(() => createSceneObjects(graph), [graph]);
@@ -65,7 +105,7 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
     const camera = instance.camera();
     const controls = instance.controls() as TrackballControls;
     // The library's tween cancellation can throw when a second node is selected mid-flight.
-    const cameraFlight = createCameraFlight(camera.position, controls.target);
+    const cameraFlight = createCameraFlight(camera.position, () => controls.target);
     const effects = createParticleEngine(objects.data.links.length);
     scene.add(objects.stubGroup, effects.group);
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -80,10 +120,16 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
       focusRequest = null;
       cameraFlight.cancel();
     }
+    stopFocus.current = cancelFlight;
     controls.addEventListener("start", cancelFlight);
 
     const controller: CanvasController = {
-      flyToNode(id) { focusRequest = id; },
+      flyToNode(id) {
+        focusRequest = id;
+        if (window.matchMedia("(max-width: 879px)").matches) {
+          surface.scrollIntoView({ block: "nearest", behavior: motion.matches ? "instant" : "smooth" });
+        }
+      },
       setNodeState(id, state) {
         if (id === activeId && state === "CONFIRMED_DEFECT" && activeState !== state) effects.startShockwave();
         if (id === activeId) activeState = state;
@@ -182,7 +228,7 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
       if (focusRequest !== null) {
         const target = simulatedNodes.get(focusRequest);
         if (target && Number.isFinite(target.x) && Number.isFinite(target.y) && Number.isFinite(target.z)) {
-          const center = new Vector3(target.x, target.y, target.z);
+          const center = objects.nodes.get(focusRequest)!.object.position;
           const tracing = store.getState().blastRadius?.target_node.id === focusRequest;
           cameraFlight.start(center, now, tracing ? Math.max(72, camera.position.distanceTo(center)) : 40);
           focusRequest = null;
@@ -210,6 +256,7 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
     return () => {
       cancelAnimationFrame(frame);
       unsubscribe();
+      stopFocus.current = undefined;
       controls.removeEventListener("start", cancelFlight);
       surface.removeEventListener("pointermove", hoverStub);
       surface.removeEventListener("pointerleave", hideTooltip);
@@ -228,7 +275,8 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
       graphData={objects.data}
       width={size.width}
       height={size.height}
-      backgroundColor="#101b28"
+      backgroundColor="#070f18"
+      showNavInfo={false}
       controlType="trackball"
       warmupTicks={40}
       nodeThreeObject={objects.nodeObject}
@@ -240,6 +288,18 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
       onLinkClick={(_edge, event) => stubPick.current?.(event)}
       onBackgroundClick={(event) => stubPick.current?.(event)}
     />}
+    <div className="graph-tools">
+      <button className="icon" title="Reset camera framing" aria-label="Reset camera framing"
+        onClick={() => { stopFocus.current?.(); graphRef.current?.zoomToFit(0, 48); }}><Focus size={16} /></button>
+      <button className="icon" title="Zoom out" aria-label="Zoom out" onClick={() => {
+        const graph = graphRef.current;
+        if (!graph) return;
+        stopFocus.current?.();
+        const target = (graph.controls() as TrackballControls).target;
+        const position = graph.camera().position.clone().sub(target).multiplyScalar(1.25).add(target);
+        graph.cameraPosition(position, target, 0);
+      }}><ZoomOut size={16} /></button>
+    </div>
     <div className="stub-tooltip" ref={tooltip} role="tooltip" hidden />
   </div>;
 });

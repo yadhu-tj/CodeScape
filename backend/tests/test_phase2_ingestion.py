@@ -452,8 +452,12 @@ class RepositoryAPITests(unittest.TestCase):
         fixture = self.app.state.settings.REPOS_IMPORT_ROOT / "other"
         fixture.mkdir()
         (fixture / "tool.py").write_text("def example():\n    return 'bodyneedle'\n", encoding="utf-8")
+        (fixture / "core.py").write_text(
+            "def core_commands(): pass\nclass Command: pass\n", encoding="utf-8")
         other = self.post_repo({"source": "other"})
         url = f"/api/v1/repos/{other['id']}/search"
+        exact = self.client.post(url, json={"query": "core.Command", "mode": "lexical_fallback"})
+        self.assertEqual(exact.json()["data"]["anchor_node"]["qualified_name"], "core.Command")
         wrong_snapshot = self.client.post(url, json={"query": query, "mode": "replay"}).json()["data"]
         self.assertEqual(wrong_snapshot["search_mode"], "lexical_fallback")
         body_only = self.client.post(url, json={"query": "bodyneedle"}).json()["data"]
