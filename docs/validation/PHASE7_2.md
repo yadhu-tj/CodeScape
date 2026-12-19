@@ -28,7 +28,7 @@ The focused configuration check passed for the code default, setup template, and
 
 ## Reproduction
 
-Follow [setup](README.md) and the [walkthrough](PHASE7.md) with disposable services. Finish the backend suite before browser checks or use separate databases. A concurrent run briefly exposed a temporary test repository as the latest selection. Ensure the latest selected repository is the seeded showcase. Run the following commands in the repository root against the matching server mode.
+Follow [setup](../../README.md) and the [walkthrough](PHASE7.md) with disposable services. Finish the backend suite before browser checks or use separate databases. A concurrent run briefly exposed a temporary test repository as the latest selection. Ensure the latest selected repository is the seeded showcase. Run the following commands in the repository root against the matching server mode.
 
 ```powershell
 node --test frontend/tests/*.test.mjs

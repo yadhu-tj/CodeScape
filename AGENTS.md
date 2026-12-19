@@ -1,6 +1,6 @@
 # Working on CodeScape
 
-Start with [the handover](docs/SESSION_HANDOVER.md), then [the architecture and decisions](docs/DECISION_LOG.md). Read [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) before coding and consult [CONTRIBUTING.md](CONTRIBUTING.md) for branches, validation and fixture changes. Use [README.md](README.md) for setup and [task_tracker.md](task_tracker.md) for acceptance criteria.
+Start with [the handover](docs/SESSION_HANDOVER.md), then [the architecture and decisions](docs/DECISION_LOG.md). Read [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) before coding and consult [CONTRIBUTING.md](CONTRIBUTING.md) for branches, validation and fixture changes. Use [README.md](README.md) for setup and [task_tracker.md](docs/task_tracker.md) for acceptance criteria.
 
 1. Run `git status --short --branch` and `git log -5 --oneline`. Inspect relevant staged and unstaged diffs. Preserve unrelated edits and untracked work. A handover snapshot can age.
 2. Check current behavior in source, migrations and tests. The context and original plans describe intended contracts, including unfinished features. Surface conflicts before changing a contract. Preserve the reasoning behind earlier decisions and document any agreed replacement.

@@ -10,14 +10,14 @@ The audit covered the uncommitted Phase 7 changes on top of `e92af30`. No applic
 
 **Reproduced under simulated data loss.** The fixture source hash remained intact. In a disposable database I removed the graph edges and the final event of the recorded run. The demo still accepted the recorded regression with HTTP 202. Running the seeder restored the final event and reported 205 events, but the graph endpoint returned **zero edges**. Re-ingesting the bundled fixture in live mode and reseeding restored all **150 edges**.
 
-[The seeder](backend/utils/seed_demo.py#L72) checks the source files before reusing an existing graph. That check cannot detect missing database edges. A user could mistake incomplete impact results for evidence that a function has no callers.
+[The seeder](../../backend/utils/seed_demo.py#L72) checks the source files before reusing an existing graph. That check cannot detect missing database edges. A user could mistake incomplete impact results for evidence that a function has no callers.
 
 - **Workaround before presenting** — Run the evaluation and verify 74 nodes, 150 edges, 110 calls, both exact impact checks and a two-hop Stripe route. If these differ for the current fixture, re-ingest and then reseed.
-- **Recommended fix** — Compare stored graph facts with a versioned inventory or a fresh parse, including endpoints, confidence and call locations. Fail clearly or create a replacement snapshot transactionally. Add a missing-edge regression test and make the evaluation command fail when mandatory checks fail. [The current command](backend/utils/evaluate_metrics.py) prints failed comparisons without setting an unsuccessful exit status.
+- **Recommended fix** — Compare stored graph facts with a versioned inventory or a fresh parse, including endpoints, confidence and call locations. Fail clearly or create a replacement snapshot transactionally. Add a missing-edge regression test and make the evaluation command fail when mandatory checks fail. [The current command](../../backend/utils/evaluate_metrics.py) prints failed comparisons without setting an unsuccessful exit status.
 
 ### 2. Medium — incomplete replay history can leave the terminal reconnecting
 
-The missing completion event did not prevent the run from being offered. [Recording selection](backend/services/demo.py#L20) checks the linked records and source hash. [The WebSocket](backend/routes/runs.py#L70) sends available rows and closes. [The client](frontend/src/services/ws.ts#L62) reconnects on close until the completion event stops it. The reconnect risk follows from the code. I did not time an indefinite retry loop in the browser.
+The missing completion event did not prevent the run from being offered. [Recording selection](../../backend/services/demo.py#L20) checks the linked records and source hash. [The WebSocket](../../backend/routes/runs.py#L70) sends available rows and closes. [The client](../../frontend/src/services/ws.ts#L62) reconnects on close until the completion event stops it. The reconnect risk follows from the code. I did not time an indefinite retry loop in the browser.
 
 Validate a contiguous event sequence with a terminal event before offering replay. Show a repair message on incomplete history. Reseeding repaired the missing event in this test.
 
@@ -34,14 +34,14 @@ The live mean corresponds to roughly 17 FPS. The target is 16.67 ms per frame. T
 
 ### 4. Medium — call coverage and search have measurable limits
 
-- Internal call precision was 37/37 and recall was 37/40 against the [reviewed inventory](backend/test_harness/internal_calls.json). Three constructed-receiver calls were missed at `routes/checkout.py:11`, `services/users.py:21` and `tests/test_payflow.py:18`. Review these before relying on an empty impact result for the affected methods.
+- Internal call precision was 37/37 and recall was 37/40 against the [reviewed inventory](../../backend/test_harness/internal_calls.json). Three constructed-receiver calls were missed at `routes/checkout.py:11`, `services/users.py:21` and `tests/test_payflow.py:18`. Review these before relying on an empty impact result for the affected methods.
 - The 110 calls comprised 36 confirmed, one probable and 73 unresolved. Unresolved includes external and built-in calls.
 - Local text found the correct anchor first for 4/10 questions and in the top three for 8/10. Curated replay returned 10/10. The evaluator reads the replay table for both questions and expected answers. This measures lookup consistency. Use an independent held-out set for semantic retrieval quality.
 - The evaluator measured three repeated failures among seven reviewed cases and eight correct synthetic triage controls. This does not establish general generated-test yield or accuracy across other projects.
 
 ### 5. Low — the terminal line number can be mistaken for the fault location
 
-The in-app browser showed candidate source `services/auth.py:20`. Monaco and the actual traceback place the failing expression at line 32. [The current label](frontend/src/CheckoutReview.tsx#L167) uses the start of the function. Label it “Function starts at” and show the matched traceback line separately when available. In a narrow 798-pixel browser pane, the fixed side-by-side diff also required horizontal scrolling to read long lines.
+The in-app browser showed candidate source `services/auth.py:20`. Monaco and the actual traceback place the failing expression at line 32. [The current label](../../frontend/src/CheckoutReview.tsx#L167) uses the start of the function. Label it “Function starts at” and show the matched traceback line separately when available. In a narrow 798-pixel browser pane, the fixed side-by-side diff also required horizontal scrolling to read long lines.
 
 ## Automated evidence
 

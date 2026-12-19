@@ -79,7 +79,7 @@ The same seven workloads on verified integrated AMD Radeon graphics also cleared
 
 A separate Trio CPU profile showed D3 repulsion and tree traversal dominating samples. The initial view issued approximately 618 / 633 / 641 WebGL draws per frame. The final profile measured 6 / 6 / 6 with matrix operations now prominent. The median WebGL timer interval fell from 135.68 to 7.51 ms. The timer spans animation callbacks and includes scheduling gaps, so it cannot isolate GPU execution time. Profiling was disabled for the table. The initial profiling session logged its measurements before a temporary profile cleanup error. The harness now waits for Chrome to exit before cleanup.
 
-Nodes share an instanced sphere mesh. Focus and active effects retain dedicated geometry. Solid, probable and dashed segments use separate buffers, and a segment hit retains its original unresolved call. Static positions skip uploads. See [the layout decision](docs/DECISION_LOG.md#large-graph-rendering) for the settling and dragging tradeoffs.
+Nodes share an instanced sphere mesh. Focus and active effects retain dedicated geometry. Solid, probable and dashed segments use separate buffers, and a segment hit retains its original unresolved call. Static positions skip uploads. See [the layout decision](../DECISION_LOG.md#large-graph-rendering) for the settling and dragging tradeoffs.
 
 ## Initial regression checks
 
