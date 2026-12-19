@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import importlib.util
 import json
@@ -960,10 +961,20 @@ class RepositoryAPITests(unittest.TestCase):
         }
         self.assertEqual(len(containers), 3)
         self.assertIsNone(run["patch"])
+
+        async def wait_for_disconnect():
+            async with asyncio.timeout(3):
+                while run_id in self.app.state.log_stream.subscribers:
+                    await asyncio.sleep(0.01)
+
+        # Deliver the disconnect before TestClient cancels the ASGI scope.
+        # Check cleanup while the portal and database are still available.
         with self.client.websocket_connect(run_url + "/stream?after_seq=1") as socket:
             event = socket.receive_json()
             self.assertEqual(event["seq"], 2)
             self.assertEqual(event["event"], "container_log")
+            socket.close()
+            self.client.portal.call(wait_for_disconnect)
         draft = self.client.post(run_url + "/patch", json={"mode": "reviewed"})
         self.assertEqual(draft.status_code, 201, draft.text)
         candidate = draft.json()["data"]
@@ -991,6 +1002,8 @@ class RepositoryAPITests(unittest.TestCase):
                     break
             self.assertEqual(message["seq"], verified["verification_seq"])
             self.assertEqual(message["payload"]["status"], "verified")
+            stream.close()
+            self.client.portal.call(wait_for_disconnect)
         exported = self.client.get(patch_url + "/export")
         self.assertEqual(exported.status_code, 200)
         self.assertIn("attachment", exported.headers["Content-Disposition"])

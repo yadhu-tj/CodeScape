@@ -68,7 +68,7 @@ export async function withChrome(hardware, run, highPerformance = false) {
       return result.result.value;
     }
     const visible = async (selector) => await evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`);
-    const hasText = (term) => evaluate(`document.body.innerText.includes(${JSON.stringify(term)})`);
+    const hasText = (term) => evaluate(`document.body?.innerText.includes(${JSON.stringify(term)})`);
     const waitText = (term) => poll(() => hasText(term), term);
     const clickText = (label) => evaluate(`[...document.querySelectorAll("button")].find(b => b.textContent.trim() === ${JSON.stringify(label)}).click()`);
     await call("Page.enable");
