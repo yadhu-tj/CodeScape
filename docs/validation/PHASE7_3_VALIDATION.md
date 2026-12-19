@@ -50,7 +50,7 @@ A separate interrupted WebSocket test recovered all 209 events, three verificati
 
 ## Model evaluation
 
-The [draft evaluator](backend/utils/evaluate_drafts.py) sends Flash-Lite only a synthetic function, a failing assertion and a failure label. A separately authored control had to pass and each regression had to fail twice in fresh containers. Every returned draft went through the production signature and diff checks and an isolated overlay with the control, regression and two withheld assertions. Source and overlay contents were checked afterward.
+The [draft evaluator](../../backend/utils/evaluate_drafts.py) sends Flash-Lite only a synthetic function, a failing assertion and a failure label. A separately authored control had to pass and each regression had to fail twice in fresh containers. Every returned draft went through the production signature and diff checks and an isolated overlay with the control, regression and two withheld assertions. Source and overlay contents were checked afterward.
 
 | Defect | Initial evaluation | Separate retry | Executed candidate |
 |---|---|---|---|
@@ -62,7 +62,7 @@ Two of three initial evaluations succeeded. All three returned candidates passed
 
 ### Existing reviewed contracts
 
-A separate [contract evaluation](backend/utils/evaluate_contract_drafts.py) used two synthetic implementations with compatible signatures. Only the synthetic prompts and example assertions went to Flash-Lite. For each case, the actual unmodified Payflow snapshot passed its baseline and reproduced the expected failure IDs twice. Each generated replacement was signature-checked and mounted over the corresponding function file in an isolated copy. The existing test suites were withheld from the provider. Signature verification passed 11/11 and checkout validation passed 7/7 including their four baseline tests. This checks compatibility with pre-existing controlled contracts. It does not establish repair effectiveness on the seven unrelated projects.
+A separate [contract evaluation](../../backend/utils/evaluate_contract_drafts.py) used two synthetic implementations with compatible signatures. Only the synthetic prompts and example assertions went to Flash-Lite. For each case, the actual unmodified Payflow snapshot passed its baseline and reproduced the expected failure IDs twice. Each generated replacement was signature-checked and mounted over the corresponding function file in an isolated copy. The existing test suites were withheld from the provider. Signature verification passed 11/11 and checkout validation passed 7/7 including their four baseline tests. This checks compatibility with pre-existing controlled contracts. It does not establish repair effectiveness on the seven unrelated projects.
 
 ## Reproduction
 

@@ -54,7 +54,7 @@ Phase 0 is implemented and verified: the showcase repository, four-test baseline
 
 Update the status and evidence as implementation advances.
 
-Phase 0 evidence and repeatable commands are in [the verification report](backend/test_harness/PHASE0_VERIFICATION.md). On the current machine Docker Engine runs in Ubuntu-24.04 WSL, so use `wsl -d Ubuntu-24.04 --user root -- python3 /mnt/d/CodeScape/backend/utils/build_sandbox.py --skip-build` for the container checks. Windows host-safe checks are `python backend/utils/validate_harness.py` and `python -m unittest discover -s backend/tests -v`. Later application setup below remains a planned guide until the backend/frontend exist.
+Phase 0 evidence and repeatable commands are in [the verification report](../../backend/test_harness/PHASE0_VERIFICATION.md). On the current machine Docker Engine runs in Ubuntu-24.04 WSL, so use `wsl -d Ubuntu-24.04 --user root -- python3 /mnt/d/CodeScape/backend/utils/build_sandbox.py --skip-build` for the container checks. Windows host-safe checks are `python backend/utils/validate_harness.py` and `python -m unittest discover -s backend/tests -v`. Later application setup below remains a planned guide until the backend/frontend exist.
 
 ---
 

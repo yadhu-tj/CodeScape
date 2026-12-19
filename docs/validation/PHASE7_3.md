@@ -1,6 +1,6 @@
 # Phase 7.3 GitHub walkthrough · 17 December 2026
 
-Use the [live backend](README.md#start-the-backend-api) with disposable
+Use the [live backend](../guide.md#start-the-backend-api) with disposable
 PostgreSQL, separate snapshot and run directories, the prepared Docker image,
 Git and network access to GitHub. Set `CORS_ORIGINS=http://127.0.0.1:5173`
 before launching the API. Leave demo mode off. No seed or provider key is needed.

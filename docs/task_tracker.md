@@ -1,5 +1,7 @@
 # CodeScape — Task Tracker
 
+**19 December 2026** · Phase 7.5 merged. [v1.0 release preparation](RELEASE.md) includes MIT licensing and 1.0.0 metadata. Merge and release verification remain pending. Phase 8 remains deferred.
+
 > **Consistency revision — 2026-11-18:** All five engines, original phases, task IDs and future-work items are retained. Technical corrections align this document with `PROJECT_CONTEXT.md`; no capability is marked implemented by this revision. Existing filenames are retained; canonical names in the proposed folder tree are future names.
 
 > Update this file regularly during development. Status values: `[ ]` Not Started · `[~]` In Progress · `[x]` Done · `[!]` Blocked
@@ -189,13 +191,13 @@
 
 ### Phase 7 verification evidence (2026-12-13)
 
-The [walkthrough and evaluation report](PHASE7.md) records live Docker verification, the offline CLI run, database reseeding and browser measurements. The WSL suite passed all 49 tests with Docker enabled. Six frontend tests and the production build passed. SwiftShader missed the 60 FPS target. The offline vectors use a separate local token model and the curated answers measure replay coverage.
+The [walkthrough and evaluation report](validation/PHASE7.md) records live Docker verification, the offline CLI run, database reseeding and browser measurements. The WSL suite passed all 49 tests with Docker enabled. Six frontend tests and the production build passed. SwiftShader missed the 60 FPS target. The offline vectors use a separate local token model and the curated answers measure replay coverage.
 
-The implementation and [functional audit](PHASE7_AUDIT.md) are on `feat/phase-7-demo` (84f0c92 through 28c10d1). Phase 7 merged into main at `0121205`.
+The implementation and [functional audit](validation/PHASE7_AUDIT.md) are on `feat/phase-7-demo` (84f0c92 through 28c10d1). Phase 7 merged into main at `0121205`.
 
 ### Phase 7.1 — Stabilization
 
-These follow-up tasks are tracked separately from the original Phase 7 checklist. All seven passed verification on 2026-12-13. S3 covers hardware-accelerated rendering on the reviewed workload. See the [stabilization results](PHASE7_1.md).
+These follow-up tasks are tracked separately from the original Phase 7 checklist. All seven passed verification on 2026-12-13. S3 covers hardware-accelerated rendering on the reviewed workload. See the [stabilization results](validation/PHASE7_1.md).
 
 | ID | Task | Status | Acceptance check |
 |---|---|---|---|
@@ -209,14 +211,14 @@ These follow-up tasks are tracked separately from the original Phase 7 checklist
 
 ### Phase 7.2 — Final polish and integration
 
-Local acceptance on 17 December 2026. [Evidence and reproduction](PHASE7_2.md). These checks are separate from the historical package counts.
+Local acceptance on 17 December 2026. [Evidence and reproduction](validation/PHASE7_2.md). These checks are separate from the historical package counts.
 
 | ID | Task | Status | Evidence |
 |---|---|---|---|
 | P1 | Redesigned workspace with live Docker | `[x]` | Navigation, regression, review, verification and export |
 | P2 / PV1 | Stream live patch verification | `[x]` | Three displayed logs, one completion, reconnect and HTTP fallback |
 | P3 | Unfamiliar repositories | `[x]` | Click and Requests source, exact qualified lookup fixed |
-| P4 | Validate the selected reasoning model | `[x]` | Flash-Lite passed the synthetic test and patch draft checks and is now the default. Developers review and verify each generated patch. [Evidence](PHASE7_2.md) |
+| P4 | Validate the selected reasoning model | `[x]` | Flash-Lite passed the synthetic test and patch draft checks and is now the default. Developers review and verify each generated patch. [Evidence](validation/PHASE7_2.md) |
 | P5 | Loading, empty, error and recovery states | `[x]` | Blocked request, retry, empty response, successful reload |
 | P6 | Responsive and accessibility smoke checks | `[x]` | Three widths, visible control labels and inline diff |
 | P7 | Documentation reconciliation | `[x]` | Updated provider evidence, streaming behavior and handover |
@@ -225,8 +227,8 @@ Local acceptance on 17 December 2026. [Evidence and reproduction](PHASE7_2.md). 
 ### Phase 7.3 - GitHub import and real-world readiness
 
 - [x] Import a public GitHub snapshot through the live UI and display its revision.
-- [x] Verify the controlled Payflow import through Docker, streaming and export in two browsers. See [evidence](PHASE7_3.md).
-[Validation report and reproduction](PHASE7_3_VALIDATION.md) - 18 December 2026
+- [x] Verify the controlled Payflow import through Docker, streaming and export in two browsers. See [evidence](validation/PHASE7_3.md).
+[Validation report and reproduction](validation/PHASE7_3_VALIDATION.md) - 18 December 2026
 
 - [x] Import seven unfamiliar Python projects. Check file selection, exact searches and caller distances.
 - [x] Benchmark active graph navigation on AMD Radeon hardware through 3,201 nodes.
@@ -242,7 +244,7 @@ Local acceptance on 17 December 2026. [Evidence and reproduction](PHASE7_2.md). 
 
 ### Phase 7.4 - Rendering performance (complete)
 
-[Matched results, limitations and reproduction](PHASE7_4.md)
+[Matched results, limitations and reproduction](validation/PHASE7_4.md)
 
 - [x] R1 Profile CPU layout and WebGL draw calls on Trio before and after optimization.
 - [x] R2 Instance node spheres while retaining selection and active state effects.
@@ -257,11 +259,11 @@ Local acceptance on 17 December 2026. [Evidence and reproduction](PHASE7_2.md). 
 
 - [x] Link single local constructor assignments to methods through existing import and inheritance lookup with probable confidence.
 - [x] Test rebinding, branch boundaries, shadowing, method replacement and unknown factories.
-- [x] Compare four matched snapshots and verify the two missing CosmosID impact paths. See [measurements](PHASE7_5.md).
+- [x] Compare four matched snapshots and verify the two missing CosmosID impact paths. See [measurements](validation/PHASE7_5.md).
 - [x] Infer instance fields, annotated parameters and simple factory returns with conservative exclusions. Repeat all four imports and audit the 29 new probable links.
 - [x] Classify all 2,148 unresolved calls and check a bounded independent reference set on the same four snapshots. See the iteration 3 limitations in PHASE7_5.md.
 - [x] Iteration 4 covered src fallback, receiver chains, inheritance, typed loops, closures and factory propagation. Seven matched snapshots gained 354 probable links.
-- [x] Iteration 5 closed after three unseen projects, seven pinned regressions, false-positive fixes, live impact checks, Payflow Docker verification and browser validation. See [final evidence and limitations](PHASE7_5.md).
+- [x] Iteration 5 closed after three unseen projects, seven pinned regressions, false-positive fixes, live impact checks, Payflow Docker verification and browser validation. See [final evidence and limitations](validation/PHASE7_5.md).
 
 ## Phase 8 — Deferred
 > Owner: **Yadhu** · Both optional extensions are deferred. Phase 7.5 closes feature development for this release.
@@ -426,7 +428,7 @@ The provider/privacy acceptance checks also document aggregate embedding egress:
 
 ### Phase 2 generalization checks
 
-- The explicit `src/` import-root API test passed. The separately designed CLI fixture matched all seven manually reviewed call sites through the PostgreSQL API. The CLI remains a maintained regression fixture. [CLI fixture evidence](backend/test_harness/README.md#phase-2-cli-fixture)
+- The explicit `src/` import-root API test passed. The separately designed CLI fixture matched all seven manually reviewed call sites through the PostgreSQL API. The CLI remains a maintained regression fixture. [CLI fixture evidence](../backend/test_harness/README.md#phase-2-cli-fixture)
 - A resolver regression covers plain, aliased, and from-import forms when a regular module shadows a namespace directory. The equivalent regular-package and unobstructed namespace cases still resolve.
 
 #### Independent holdout — python-slugify
