@@ -15,8 +15,8 @@
 | P2 | Google Gemini API key obtained (`google-genai` SDK) | Yadhu | `[x]` | **2026-11-21:** Google accepted the configured key. The summary and embedding requests passed, including the 768-value vector check. See 1.11 for reasoning status. |
 | P3 | Git repository initialized | Yadhu | `[x]` | Connected to yadhu-tj/CodeScape. Bootstrap main plus focused Phase 0 feature commits; PR workflow, CI and revert guidance are documented in CONTRIBUTING.md. |
 | P4 | `.gitignore` created | Yadhu | `[x]` | Exclude `.env`, `data/repos/`, `/tmp/codescape/`, `__pycache__/`, `node_modules/`, `.venv/` |
-| P5 | Initial folder structure created | Yadhu | `[ ]` | Match exact tree in `PROJECT_CONTEXT.md` |
-| P6 | `backend/.env` created (not committed) | Yadhu | `[ ]` | Use template from `PROJECT_CONTEXT.md` |
+| P5 | Initial folder structure created | Yadhu | `[~]` | Working layout exists. Exact proposed tree and canonical renames remain deferred per PROJECT_CONTEXT.md. |
+| P6 | `backend/.env` created (not committed) | Yadhu | `[x]` | Local file present and ignored. Use backend/.env.example for new installations. |
 
 ---
 
@@ -53,7 +53,7 @@
 | 1.8 | `backend/models/patch.py` — `Patch` ORM model | Yadhu | `[x]` | Stores `replacement_code`, `unified_diff`, `verification_report` |
 | 1.9 | `backend/schemas/common.py` — Standard `{success, data, message}` response helpers | Yadhu | `[x]` | Used across all FastAPI endpoints |
 | 1.10 | `backend/utils/redaction.py` — Secret & token scrubber before LLM calls | Yadhu | `[x]` | Regression tests cover triple-quoted secrets, truncated excerpts, and existing single-line assignments. |
-| 1.11 | `backend/services/ai_provider.py` — Abstract `AIProvider` + `GeminiProvider` (`google-genai`) + `OllamaProvider` stub | Yadhu | `[~]` | Flash-Lite reasoning and summary checks and the 768-value embedding check passed. A direct 3.8 Flash request returned text after 70.1 seconds. 3.6 Flash and 4 Hydrogen returned HTTP 503 in isolated tests. One retry on 503 and one opt-in draft fallback share the 30-second draft deadline. Flash-Lite generated a parseable advisory test and structured draft. Two simulated 503s followed by live fallback passed. Two direct 3.8 Flash drafts timed out. See Phase 7.2. |
+| 1.11 | `backend/services/ai_provider.py` — Abstract `AIProvider` + `GeminiProvider` (`google-genai`) + `OllamaProvider` stub | Yadhu | `[x]` | Flash-Lite reasoning and summary checks and the 768-value embedding check passed. A direct 3.8 Flash request returned text after 70.1 seconds. 3.6 Flash and 4 Hydrogen returned HTTP 503 in isolated tests. One retry on 503 and one opt-in draft fallback share the 30-second draft deadline. Flash-Lite generated a parseable advisory test and structured draft. Two simulated 503s followed by live fallback passed. Two direct 3.8 Flash drafts timed out. See Phase 7.2. |
 | 1.12 | `backend/services/queue_service.py` + `RunEvent` model — durable event persistence and live fan-out | Yadhu | `[x]` | Persist canonical `{run_id, seq, event, ts, payload}` events in PostgreSQL; Redis/in-memory queue are transports only; replay after `?after_seq=` **2026-11-21:** Verified 12 concurrent writes, cursor replay and local live delivery. **2026-11-26:** Redis 7.0.15 delivered a live notification across separate broker instances. PostgreSQL replay returned the same event with Redis disabled. |
 | 1.13 | `backend/main.py` — FastAPI app entry, lifespan `init_db()`, CORS, `--demo` CLI flag | Yadhu | `[x]` | Restrict CORS to `http://localhost:5173`; shared `create_app(demo_mode=None)` supports `python main.py --demo` and `uvicorn main:app` via `DEMO_MODE`; CLI flag explicitly enables demo mode |
 | 1.14 | Verify PostgreSQL tables, constraints and `pgvector` HNSW index | Yadhu | `[x]` | Execute only after task 1.15 baseline migration is applied; verify all six tables, constraints and indexes |
@@ -226,7 +226,19 @@ Local acceptance on 17 December 2026. [Evidence and reproduction](PHASE7_2.md). 
 
 - [x] Import a public GitHub snapshot through the live UI and display its revision.
 - [x] Verify the controlled Payflow import through Docker, streaming and export in two browsers. See [evidence](PHASE7_3.md).
-- [ ] Evaluate additional unfamiliar projects, larger graphs on hardware, independently reviewed defects and failed verification retries. Reconcile older tracker totals.
+[Validation report and reproduction](PHASE7_3_VALIDATION.md) - 18 December 2026
+
+- [x] Import seven unfamiliar Python projects. Check file selection, exact searches and caller distances.
+- [x] Benchmark active graph navigation on AMD Radeon hardware through 3,201 nodes.
+- [x] Evaluate Flash-Lite on three synthetic defects and two compatible replacements tested against pre-existing reviewed Payflow contracts. Independent human review of the generated code remains necessary.
+- [x] Exercise interrupted imports and verify retry after a failed sandbox lookup and a missed completion.
+- [x] Reconcile original tracker counts with the evidence for P6, 1.11, 6.9 and 7.12.
+- [x] Reject cached graphs when a reused repository ID has a different fingerprint. Retain offline recovery.
+
+#### Follow-ups outside the validation round
+
+- [ ] Performance follow-up: profile large graphs, then repeat the same hardware workloads. Preserve unresolved calls, selection and navigation. The sample exceeded 60 FPS on the two smaller workloads only.
+- [ ] Evaluate independently reviewed external defects before claiming real-project repair quality.
 
 ## Phase 8 — Optional Future Extensions (If Time Permits)
 > Owner: **Yadhu** · Dependency: Phase 7 complete (100% optional, non-blocking)
@@ -334,8 +346,8 @@ For each new task, record: **Priority** (`P0` blocker / `P1` core / `P2` polish)
 | 1.15 | Add and apply Alembic migration baseline | Execute immediately after SQLAlchemy models `1.4`–`1.8` plus `RunEvent` from `1.12` are defined and before task `1.14`; a fresh database upgrade succeeds and a subsequent schema migration is testable. **2026-11-21:** Applied revision 0001 to the fresh local database; `alembic check` found no schema changes. |
 | 2.10 | Validate repository acquisition safety | `[x]` Verified size limits, traversal and URL rejection, cleanup, and rejection of an actual Linux symlink. |
 | 3.9 | Implement search-mode routing and no-result handling | `[x]` All three modes are labelled. Tests cover blank input, empty results, weak vectors, unavailable embeddings and offline demo routing. |
-| 6.9 | Add canonical WebSocket event envelope and reconnect/replay | `queue_service.py`, `runs.py` and `ws.ts` share `{run_id, seq, event, ts, payload}`; `seq` is monotonic per run; events persist in `run_events`; `?after_seq=` replay is tested. |
-| 7.12 | Benchmark rendering under a defined workload | Graph size/device/browser and frame-time results are recorded; 60 FPS is not claimed universally. |
+| 6.9 | Add canonical WebSocket event envelope and reconnect/replay | `[x]` `queue_service.py`, `runs.py` and `ws.ts` share `{run_id, seq, event, ts, payload}`; `seq` is monotonic per run; events persist in `run_events`; `?after_seq=` replay is tested. |
+| 7.12 | Benchmark rendering under a defined workload | `[x]` See PHASE7_1.md and PHASE7_3_VALIDATION.md. Graph size/device/browser and frame-time results are recorded; 60 FPS is not claimed universally. |
 
 ---
 
@@ -427,17 +439,17 @@ Eight of the nine selected sites matched. The call at `tests/test_legacy.py:18` 
 
 | Phase | Owner | Total Tasks | Done | Status |
 |---|---|---|---|---|
-| Pre-Coding | Yadhu | 7 | 5 | `[~]` In Progress |
+| Pre-Coding | Yadhu | 7 | 6 | `[~]` In Progress |
 | Phase 0 (Test Harness & Sandbox Image) | Yadhu | 10 | 10 | `[x]` Done; supplementary 0.11 also complete (11/11) |
-| Phase 1 (Backend Foundation & DB Schema) | Yadhu | 14 | 13 | `[~]` In progress; supplementary 1.15 complete |
+| Phase 1 (Backend Foundation & DB Schema) | Yadhu | 14 | 14 | `[x]` Flash-Lite selected in Phase 7.2. Supplementary 1.15 complete. |
 | Phase 2 (Engine 1: Two-Pass Ingestion) | Yadhu | 9 | 9 | `[x]` Complete |
 | Phase 3 (Engine 2 & 3: Graph-RAG & Blast Radius) | Yadhu | 8 | 8 | `[x]` Done |
 | Phase 4 (Engine 4 & 5: Chaos Sandbox & Patch Loop) | Yadhu | 12 | 12 | `[x]` Core complete on WSL. Native Windows verification remains in 4.13. |
 | Phase 5 (Frontend 3D Canvas & Zustand Store) | Yadhu | 9 | 9 | `[x]` Done |
 | Phase 6 (HUD Panels, WS Telemetry & Monaco Diff) | Yadhu | 8 | 8 | `[x]` Reviewed workflow verified |
 | Phase 7 (`--demo` Mode, Metrics & E2E Testing) | Yadhu | 11 | 11 | `[x]` Verified on WSL |
-| **Original Parent Work Packages (including pre-coding)** | **Yadhu** | **88** | **85** | `[~]` In Progress |
-| Original supplementary packages | Yadhu | 5 | 3 | `[~]` In Progress (1.15, 2.10 and 3.9 complete) |
+| **Original Parent Work Packages (including pre-coding)** | **Yadhu** | **88** | **87** | `[~]` In Progress |
+| Original supplementary packages | Yadhu | 5 | 5 | `[x]` Includes reconnect/replay and hardware benchmarks. |
 | Consistency-revision supplementary packages | Yadhu | 8 | 7 | `[~]` In Progress (0.11, 2.11, 3.10, 4.14–4.16 and 5.10 complete) |
-| **Original packages including supplements and pre-coding** | **Yadhu** | **101** | **95** | `[~]` In Progress |
+| **Original packages including supplements and pre-coding** | **Yadhu** | **101** | **99** | `[~]` In Progress |
 | Phase 8 (Optional Extensions) | Yadhu | 2 | 0 | `[ ]` Optional |
