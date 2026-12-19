@@ -212,7 +212,7 @@ Always execute repository ingestion in this exact sequence:
 
 1. **Filter & Redact:** Walk target repository directory (`./data/repos/<repo_name>`). Skip `.git`, `.venv`, `venv`, `__pycache__`, `node_modules`, `build`, `dist`, `.env*`, and files matching secret patterns (`*.pem`, `*.key`, `*credentials*`).
 2. **Pass 1 — Definitions & Complexity:**
-* Parse every included `.py` file with Tree-sitter (`tree-sitter-python`). Use the request's repository-relative static `import_root` (default `.`) to derive importable module names. Files outside that directory remain in the graph with repository-relative paths.
+* Parse every included `.py` file with Tree-sitter (`tree-sitter-python`). Use the request's repository-relative static `import_root` (default `.`) to derive importable module names. Files outside that directory remain in the graph with repository-relative paths. With the default static root, an unambiguous src package can also satisfy absolute imports as probable links. This lookup does not change sandbox import roots.
 * Extract `file`, `class`, and `function` symbols (`qualified_name`, `file_path`, `start_line`, `end_line`, `signature`, `docstring`, `body_text`).
 * Extract route decorator metadata (e.g., `@app.post("/api/v1/stripe")`, `@router.get(...)`) so entrypoint nodes retain their exposed HTTP route path.
 * Compute McCabe Cyclomatic Complexity for each function:

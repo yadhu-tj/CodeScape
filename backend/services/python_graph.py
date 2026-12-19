@@ -5,6 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import Path, PurePosixPath
+import sys
 import tokenize
 
 from tree_sitter import Language, Node, Parser
@@ -155,6 +156,18 @@ class Scope:
     body: Node
     bindings: dict[str, list[Binding]] = field(default_factory=lambda: defaultdict(list))
     binding_offsets: dict[str, int] = field(default_factory=dict)
+    # A candidate is trusted only after all bindings and mutations are known.
+    constructors: dict[str, Node] = field(default_factory=dict)
+    written_attributes: set[tuple[str, ...]] = field(default_factory=set)
+    parameter_types: dict[str, int] = field(default_factory=dict)
+    result_type: int | None = None
+    returns_receiver: bool = False
+    fluent_reassignments: dict[str, Node] = field(default_factory=dict)
+    collections: dict[str, int] = field(default_factory=dict)
+    loops: dict[str, tuple[str, Node]] = field(default_factory=dict)
+    fields: dict[str, tuple[int, int, int]] = field(default_factory=dict)
+    class_receiver: bool = False
+    field_overrides: set[tuple[str, ...]] = field(default_factory=set)
     receiver: str | None = None
     base_expressions: list[Node] = field(default_factory=list)
     bases: list[int | None] = field(default_factory=list)
@@ -214,6 +227,7 @@ class PythonGraph:
         self.references: list[Reference] = []
         self.scopes: list[Scope] = []
         self.modules: dict[str, list[int]] = defaultdict(list)
+        self.src_aliases: set[str] = set()
         self.imports: list[tuple[Scope, Node, ImportTarget, str]] = []
         self.calls: list[tuple[Scope, Node, frozenset[str]]] = []
         self.attribute_writes: list[tuple[Scope, tuple[str, ...], int, bool]] = []
@@ -265,6 +279,7 @@ class PythonGraph:
                               if child.type == "decorator"}
                 if parameters and "@staticmethod" not in decorators:
                     scope.receiver = parameters[0]
+                    scope.class_receiver = "@classmethod" in decorators
         else:
             bases = named(node, "superclasses")
             if bases is not None:
@@ -307,6 +322,7 @@ class PythonGraph:
             if item.type == "identifier":
                 scope.bindings[text(item)].append(None)
             elif parts := _dotted(item):
+                scope.written_attributes.add(parts)
                 self.attribute_writes.append((scope, parts, offset, conditional))
 
     def _collect_references(self, scope: Scope) -> None:
@@ -335,6 +351,18 @@ class PythonGraph:
                 self._record_assignment(
                     scope, named(node, target_fields.get(kind, "left")), node.end_byte, write_is_conditional,
                 )
+                if kind == "for_statement":
+                    item, iterable = named(node, "left"), named(node, "right")
+                    if item.type == iterable.type == "identifier":
+                        scope.loops[text(item)] = (text(iterable), named(node, "body"))
+                if kind == "assignment" and node.parent.type == "expression_statement":
+                    left, right = named(node, "left"), named(node, "right")
+                    if left is not None and left.type == "identifier" and right is not None and right.type == "call":
+                        key = text(left)
+                        if key in scope.constructors:
+                            scope.fluent_reassignments[key] = node
+                        else:
+                            scope.constructors[key] = node
             if kind == "case_clause":
                 # Match captures may shadow any same-named callable in this scope.
                 pattern = next((child for child in node.named_children if child.type == "case_pattern"), None)
@@ -577,7 +605,19 @@ class PythonGraph:
         else:
             order = self._linearized_bases(owner)
             self.method_orders[owner] = order
-        for index in order or (owner,):
+        if order is None:
+            # An external ancestor prevents full C3 linearization. The known
+            # single-parent prefix still precedes that ancestor.
+            prefix = [owner]
+            while len(prefix) < 64:
+                bases = self.scopes[prefix[-1]].bases
+                if len(bases) != 1 or bases[0] is None:
+                    break
+                if bases[0] in prefix:
+                    return None
+                prefix.append(bases[0])
+            order = tuple(prefix)
+        for index in order:
             if self._member_changed(index, name, site):
                 return None
             bindings = self.scopes[index].bindings
@@ -585,6 +625,287 @@ class PythonGraph:
                 target = self._unique(bindings[name])
                 return target if isinstance(target, int) and self.symbols[target].kind == "function" else None
         return None
+
+    def _class_type(self, scope: Scope, annotation: Node | None) -> int | None:
+        if annotation is None:
+            return None
+        # Parse only simple names. Never execute annotations or unwrap containers.
+        value = text(annotation).strip()
+        if value[:1] in {"'", '"'}:
+            value = value[1:-1]
+        parts = tuple(value.split("."))
+        if not all(part.isidentifier() for part in parts):
+            return None
+        owner = self._resolve(scope, parts, annotation.start_byte)
+        return owner if owner is not None and self.symbols[owner].kind == "class" else None
+
+    def _factory_result(self, scope: Scope, definition: Node) -> int | None:
+        # Never treat a coroutine, generator or decorated callable as its return value.
+        if definition.parent.type == "decorated_definition" or definition.child(0).type == "async":
+            return None
+        annotation = named(definition, "return_type")
+        declared = self._class_type(self.scopes[scope.parent], annotation)
+        # A nullable factory can still identify the concrete target on the
+        # successful path. Require an explicit matching class or direct base.
+        optional = None
+        if annotation is not None and declared is None:
+            names = [part.strip() for part in text(annotation).split("|")]
+            if len(names) != 2 or "None" not in names:
+                return None
+            optional = next((part for part in names if part != "None"), "")
+            if not optional.isidentifier():
+                return None
+        result = declared
+        for node in _walk(scope.body, DEFINITIONS | {"lambda"}):
+            if node.type == "yield":
+                return None
+            if node.type != "return_statement":
+                continue
+            value = node.named_child(0) if node.named_child_count else None
+            if value is None or text(value) == "None":
+                if optional:
+                    continue
+                return None
+            if value.type == "identifier":
+                # Follow one local constructor, never recursively expand factories.
+                assignment = scope.constructors.get(text(value))
+                if assignment is not None:
+                    if (scope.bindings[text(value)] != [None]
+                            or not assignment.end_byte <= value.start_byte < assignment.parent.parent.end_byte):
+                        return None
+                    value = named(assignment, "right")
+            if value.type == "call":
+                parts = _dotted(named(value, "function"))
+                target = self._resolve(scope, parts, value.start_byte) if parts else None
+                if target is not None and self.symbols[target].kind == "class":
+                    if optional and self.symbols[target].qualified_name.split(".")[-1] != optional:
+                        if not any(text(base) == optional for base in self.scopes[target].base_expressions):
+                            return None
+                    if result is not None and result != target:
+                        return None
+                    result = target
+                    continue
+            if (declared is None or value.type != "identifier"
+                    or scope.parameter_types.get(text(value)) != declared):
+                return None
+        if not optional and (not scope.body.named_child_count or scope.body.named_children[-1].type != "return_statement"):
+            return None
+        return result
+
+    def _index_types(self) -> None:
+        for scope in self.scopes:
+            if self.symbols[scope.symbol].kind != "function":
+                continue
+            definition = scope.body.parent
+            for param in named(definition, "parameters").named_children:
+                name = _parameter_name(param)
+                if not name or name == scope.receiver or param.type not in {"typed_parameter", "typed_default_parameter"}:
+                    continue
+                if param.named_child(0).type != "identifier" or scope.bindings[name] != [None]:
+                    continue
+                annotation = named(param, "type")
+                if annotation is None:
+                    continue
+                generic = annotation.named_child(0)
+                if generic.type == "generic_type" and generic.named_child_count == 2:
+                    container, arguments = generic.named_children
+                    if (text(container) in {"list", "set", "frozenset"} and arguments.named_child_count == 1
+                            and not self._bindings(self.scopes[scope.parent], text(container), None)):
+                        element = self._class_type(self.scopes[scope.parent], arguments.named_child(0))
+                        if element is not None:
+                            scope.collections[name] = element
+                owner = self._class_type(self.scopes[scope.parent], annotation)
+                if owner is not None:
+                    scope.parameter_types[name] = owner
+            scope.result_type = self._factory_result(scope, definition)
+            if (scope.receiver and scope.bindings[scope.receiver] == [None]
+                    and definition.parent.type != "decorated_definition" and definition.child(0).type != "async"
+                    and scope.body.named_child_count and scope.body.named_children[-1].type == "return_statement"):
+                returns = [n for n in _walk(scope.body, DEFINITIONS | {"lambda"})
+                           if n.type in {"return_statement", "yield"}]
+                scope.returns_receiver = all(n.type == "return_statement" and n.named_child_count == 1
+                                             and text(n.named_child(0)) == scope.receiver for n in returns)
+
+        # Only one unconditional initializer write may establish a field.
+        writes = defaultdict(int)
+        for scope, parts, _, _ in self.attribute_writes:
+            if scope.receiver and parts[0] == scope.receiver:
+                if len(parts) == 2:
+                    writes[scope.parent, parts[1]] += 1
+                elif len(parts) > 2:
+                    self.scopes[scope.parent].field_overrides.add(parts[1:])
+        for scope in self.scopes:
+            if not scope.receiver or not self.symbols[scope.symbol].qualified_name.endswith(".__init__"):
+                continue
+            parent = self.scopes[scope.parent]
+            if scope.bindings[scope.receiver] != [None] or parent.bindings["__init__"] != [scope.symbol]:
+                continue
+            for statement in scope.body.named_children:
+                assignment = statement.named_child(0) if statement.named_child_count else None
+                if statement.type != "expression_statement" or not assignment or assignment.type != "assignment":
+                    continue
+                parts = _dotted(named(assignment, "left"))
+                if len(parts) != 2 or parts[0] != scope.receiver:
+                    continue
+                field_name = parts[1]
+                if writes[parent.symbol, field_name] != 1 or field_name in parent.bindings:
+                    continue
+                value = named(assignment, "right")
+                owner = None
+                if value is not None and value.type == "call":
+                    owner = self._call_type(scope, value)
+                elif value is not None and value.type == "identifier":
+                    owner = self._receiver_type(scope, text(value), assignment.start_byte, 0)
+                elif value is not None and value.type == "boolean_operator" and text(named(value, "operator")) == "or":
+                    left, right = named(value, "left"), named(value, "right")
+                    if left.type == "identifier" and right.type == "call":
+                        fallback = self._call_type(scope, right)
+                        if fallback == scope.parameter_types.get(text(left)):
+                            owner = fallback
+                if owner is not None:
+                    parent.fields[field_name] = (owner, scope.symbol, assignment.end_byte)
+
+        self._index_command_app(writes)
+
+    def _index_command_app(self, writes) -> None:
+        """Model Cliff's injected command.app only with one identifiable app."""
+        apps, commands = [], []
+        for cls in self.scopes:
+            if len(cls.base_expressions) != 1:
+                continue
+            base = cls.base_expressions[0]
+            parts = _dotted(base)
+            if not parts or "cliff" in self.modules:
+                continue
+            binding = self._unique(self._bindings(self.scopes[cls.parent], parts[0], base.start_byte))
+            if not isinstance(binding, ImportTarget):
+                continue
+            origin = ".".join((binding.name, *parts[1:]))
+            if origin == "cliff.app.App":
+                apps.append(cls)
+            elif origin in {"cliff.command.Command", "cliff.lister.Lister", "cliff.show.ShowOne"}:
+                commands.append(cls)
+        if len(apps) != 1 or not commands:
+            return
+        app = apps[0]
+        init = self._unique(app.bindings.get("__init__", []))
+        prepare = self._unique(app.bindings.get("prepare_to_run_command", []))
+        if not isinstance(init, int) or not isinstance(prepare, int):
+            return
+
+        # Accept a lazy field only when its only writes are a None default
+        # and a constructor in the command preparation hook.
+        defaults = set()
+        for index in (init, prepare):
+            method = self.scopes[index]
+            if not method.receiver or method.bindings[method.receiver] != [None]:
+                return
+            for node in _walk(method.body, DEFINITIONS | {"lambda"}):
+                if node.type != "assignment":
+                    continue
+                parts = _dotted(named(node, "left"))
+                value = named(node, "right")
+                if len(parts) != 2 or parts[0] != method.receiver or value is None:
+                    continue
+                key = parts[1]
+                if index == init and value.type == "none":
+                    defaults.add(key)
+                if (index == prepare and key in defaults and value.type == "call"
+                        and writes[app.symbol, key] == 2 and key not in app.bindings):
+                    owner = self._call_type(method, value)
+                    if owner is not None:
+                        app.fields[key] = (owner, prepare, node.end_byte)
+        for command in commands:
+            if not writes[command.symbol, "app"] and "app" not in command.bindings:
+                command.fields["app"] = (app.symbol, init, 0)
+
+    def _receiver_type(self, scope: Scope, name: str, offset: int, depth: int,
+                       *, allow_class: bool = False) -> int | None:
+        if depth >= 12:
+            return None
+        if name in scope.parameter_types:
+            return scope.parameter_types[name]
+        if name in scope.loops and scope.bindings[name] == [None]:
+            iterable, body = scope.loops[name]
+            if body.start_byte <= offset < body.end_byte:
+                return scope.collections.get(iterable)
+        if name in scope.constructors:
+            assignment = scope.constructors[name]
+            suite = assignment.parent.parent
+            if not assignment.end_byte <= offset < suite.end_byte:
+                return None
+            if scope.bindings[name] == [None]:
+                return self._call_type(scope, named(assignment, "right"), depth + 1)
+            # A single x = x.method(...) preserves the original receiver only
+            # when every explicit return is self and fallthrough is impossible.
+            update = scope.fluent_reassignments.get(name)
+            if update is None or update.parent.parent != suite or scope.bindings[name] != [None, None]:
+                return None
+            parts = _dotted(named(named(update, "right"), "function"))
+            if len(parts) != 2 or parts[0] != name or parts in scope.written_attributes:
+                return None
+            owner = self._call_type(scope, named(assignment, "right"), depth + 1)
+            if owner is None:
+                return None
+            method = self._method(owner, parts[1], (scope.symbol, update.start_byte))
+            return owner if method is not None and self.scopes[method].returns_receiver else None
+        # Only capture a real method receiver. A nested binding or a class
+        # boundary cuts off access to the enclosing method.
+        while self.symbols[scope.symbol].kind == "function":
+            if name in scope.bindings:
+                if (name == scope.receiver and scope.bindings[name] == [None]
+                        and (allow_class or not scope.class_receiver)):
+                    return scope.parent
+                break
+            scope = self.scopes[scope.parent]
+        return None
+
+    def _receiver_method(self, scope: Scope, parts: tuple[str, ...], offset: int, depth: int = 0) -> int | None:
+        if not 2 <= len(parts) <= 12:
+            return None
+        for length in range(2, len(parts) + 1):
+            if length == 2 and len(parts) > 2 and parts[0] == scope.receiver:
+                continue
+            if parts[:length] in scope.written_attributes:
+                return None
+        owner = self._receiver_type(scope, parts[0], offset, depth, allow_class=len(parts) == 2)
+        if owner is None:
+            return None
+        for i in range(1, len(parts) - 1):
+            cls = self.scopes[owner]
+            field_info = cls.fields.get(parts[i])
+            if field_info is None or any(parts[i:end] in cls.field_overrides
+                                         for end in range(i + 2, len(parts) + 1)):
+                return None
+            owner, initializer, start = field_info
+            if initializer == scope.symbol and offset < start:
+                return None
+        return self._method(owner, parts[-1], (scope.symbol, offset))
+
+    def _call_type(self, scope: Scope, call: Node, depth: int = 0,
+                   hidden: frozenset[str] = frozenset()) -> int | None:
+        if depth >= 12:
+            return None
+        fn = named(call, "function")
+        parts = _dotted(fn)
+        if parts:
+            if parts[0] in hidden:
+                return None
+            target = self._resolve(scope, parts, call.start_byte)
+            if target is None:
+                target = self._receiver_method(scope, parts, call.start_byte, depth + 1)
+        elif fn.type == "attribute" and named(fn, "object").type == "call":
+            owner = self._call_type(scope, named(fn, "object"), depth + 1, hidden)
+            if owner is None:
+                return None
+            target = self._method(owner, text(named(fn, "attribute")), (scope.symbol, call.start_byte))
+        else:
+            return None
+        if target is None:
+            return None
+        if self.symbols[target].kind == "class":
+            return target
+        return self.scopes[target].result_type
 
     def collect_symbols(self) -> None:
         for scope in self.scopes:
@@ -598,13 +919,36 @@ class PythonGraph:
                 conditional |= node.type in COMPOUND_BLOCKS
                 stack.extend((child, conditional) for child in reversed(node.named_children))
 
+    def _index_src_packages(self) -> None:
+        # Keep canonical paths and qualified names intact. An explicitly
+        # selected subdirectory or a root-level package always wins.
+        if self.import_root != PurePosixPath(".") or "src" in self.modules:
+            return
+        roots = {key.split(".")[0] for key in self.modules}
+        for key, modules in list(self.modules.items()):
+            if not key.startswith("src."):
+                continue
+            alias = key[4:]
+            root = alias.split(".")[0]
+            if root not in roots and root not in sys.stdlib_module_names and root.isidentifier():
+                self.modules[alias] = modules
+                self.src_aliases.add(root)
+
+    def _via_src(self, scope: Scope, root: str, offset: int) -> bool:
+        return bool(self.src_aliases) and any(
+            isinstance(binding, ImportTarget) and binding.name.split(".")[0] in self.src_aliases
+            for binding in self._bindings(scope, root, offset)
+        )
+
     def resolve_references(self) -> None:
+        self._index_src_packages()
         for scope in self.scopes:
             self._collect_references(scope)
         self._index_attribute_writes()
         for scope, node, target, expression in self.imports:
             site = (scope.symbol, node.start_byte)
-            self._add_reference(scope, node, self._import_target(target, frozenset(), site), "imports", expression)
+            confidence = "probable" if target.name.split(".")[0] in self.src_aliases else "confirmed"
+            self._add_reference(scope, node, self._import_target(target, frozenset(), site), "imports", expression, confidence)
         for scope in self.scopes:
             for base in scope.base_expressions:
                 expression = base.named_child(0) if base.type == "subscript" else base
@@ -620,32 +964,30 @@ class PythonGraph:
                 )
                 if not explicit_object:
                     scope.bases.append(target)
-                self._add_reference(scope, base, target, "inherits", text(base))
+                inferred = parts and self._via_src(self.scopes[scope.parent], parts[0], base.start_byte)
+                self._add_reference(scope, base, target, "inherits", text(base), "probable" if inferred else "confirmed")
+        self._index_types()
         for scope, call, hidden in self.calls:
             parts = _dotted(named(call, "function"))
             target = None
             confidence = "confirmed"
             if parts and parts[0] not in hidden:
                 target = self._resolve(scope, parts, call.start_byte)
+                if target is not None and self._via_src(scope, parts[0], call.start_byte):
+                    confidence = "probable"
                 if target is not None and self.symbols[target].kind == "file":
                     target = None
-                if (len(parts) == 2 and target is None and parts[0] == scope.receiver
-                        and len(scope.bindings[scope.receiver]) == 1):
+                if target is None and len(parts) >= 2:
                     confidence = "probable"
-                    target = self._method(scope.parent, parts[1], (scope.symbol, call.start_byte))
-            # Keep the constructor call as a separate edge. A factory or
-            # shadowed binding gives no reliable information about the instance.
+                    target = self._receiver_method(scope, parts, call.start_byte)
             function = named(call, "function")
             if not parts and function is not None and function.type == "attribute":
                 receiver = named(function, "object")
-                method = named(function, "attribute")
-                if receiver is not None and receiver.type == "call" and method is not None:
-                    constructor = _dotted(named(receiver, "function"))
-                    if constructor and constructor[0] not in hidden:
-                        owner = self._resolve(scope, constructor, receiver.start_byte)
-                        if owner is not None and self.symbols[owner].kind == "class":
-                            confidence = "probable"
-                            target = self._method(owner, text(method), (scope.symbol, call.start_byte))
+                if receiver.type == "call":
+                    owner = self._call_type(scope, receiver, hidden=hidden)
+                    if owner is not None:
+                        confidence = "probable"
+                        target = self._method(owner, text(named(function, "attribute")), (scope.symbol, call.start_byte))
             self._add_reference(scope, call, target, "calls", text(call), confidence)
 
 
