@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import importlib.util
 import json
@@ -96,8 +97,143 @@ def shadow(Directory): Directory().lookup()
         self.assertEqual(calls["example.direct", "Directory().lookup()"],
                          ("example.Directory.lookup", "probable"))
         self.assertEqual(calls["example.direct", "Directory()"], ("example.Directory", "confirmed"))
-        self.assertEqual(calls["example.indirect", "factory().lookup()"], (None, "unresolved"))
+        self.assertEqual(calls["example.indirect", "factory().lookup()"], ("example.Directory.lookup", "probable"))
         self.assertEqual(calls["example.shadow", "Directory().lookup()"], (None, "unresolved"))
+
+    def test_parameter_fields_and_factory_receivers(self):
+        graph = parse({
+            "lib.py": """
+class Base:
+    def fetch(self): pass
+class Client(Base): pass
+def make(): return Client()
+def typed() -> Client:
+    obj = Client()
+    return obj
+""",
+            "app.py": """
+from lib import Client as C, make, typed
+class Service:
+    def __init__(self, injected: C):
+        self.client = injected
+        self.local = C()
+        self.other = make()
+    def run(self):
+        self.client.status = 1
+        self.client.fetch()
+        self.local.fetch()
+        self.other.fetch()
+def run(client: "C", fallback: C = None):
+    client.fetch()
+    fallback.fetch()
+    typed().fetch()
+    result = make()
+    result.fetch()
+"""})
+        calls = edges(graph)
+        for receiver in ("self.client", "self.local", "self.other", "client", "fallback", "typed()", "result"):
+            source = "app.Service.run" if receiver.startswith("self.") else "app.run"
+            self.assertEqual(calls[source, receiver + ".fetch()"], ("lib.Base.fetch", "probable"))
+        self.assertEqual(calls["app.run", "typed()"], ("lib.typed", "confirmed"))
+
+    def test_method_factory_and_local_return_without_annotation(self):
+        calls = edges(parse({"app.py": """
+class Client:
+    def fetch(self): pass
+class Service:
+    def make(self):
+        instance = Client()
+        return instance
+    def run(self):
+        client = self.make()
+        client.fetch()
+        self.make().fetch()
+"""}))
+        for expr in ("client.fetch()", "self.make().fetch()"):
+            self.assertEqual(calls["app.Service.run", expr], ("app.Client.fetch", "probable"))
+
+    def test_ambiguous_fields_annotations_and_returns(self):
+        calls = edges(parse({"app.py": """
+class Client:
+    def fetch(self): pass
+class Other:
+    def fetch(self): pass
+class Service:
+    def __init__(self, flag):
+        self.local.fetch()
+        self.local = Client()
+        if flag: self.conditional = Client()
+        self.other = Client()
+        self.replaced = Client()
+    def change(self):
+        self.other = Other()
+        self.replaced.fetch = replacement
+    def run(self):
+        self.conditional.fetch()
+        self.replaced.fetch()
+        self.other.fetch()
+def mixed(flag):
+    if flag: return Client()
+    return Other()
+def inconsistent() -> Client:
+    obj = Other()
+    return obj
+def partial(flag):
+    if flag: return Client()
+async def later() -> Client: return Client()
+def stream() -> Client: yield Client()
+def run(arg: Client, many: list[Client], choice: Client | Other, *args: Client):
+    arg = Other()
+    arg.fetch()
+    many.fetch()
+    choice.fetch()
+    args.fetch()
+    mixed(True).fetch()
+    inconsistent().fetch()
+    partial(True).fetch()
+    later().fetch()
+    stream().fetch()
+"""}))
+        unknown = [target for (_, expr), target in calls.items() if expr.endswith(".fetch()")]
+        self.assertEqual(unknown, [(None, "unresolved")] * 13)
+
+    def test_instance_assignment_uses_import_alias_and_inherited_method(self):
+        calls = edges(parse({
+            "lib.py": "class Base:\n    def save(self): pass\nclass Report(Base): pass\n",
+            "client.py": """
+from lib import Report as Document
+import lib as models
+def export(ok):
+    doc: Document = Document()
+    if ok:
+        doc.save()
+    if ok:
+        other = models.Report()
+        other.save()
+"""}))
+        for expression in ("doc.save()", "other.save()"):
+            self.assertEqual(calls["client.export", expression], ("lib.Base.save", "probable"))
+        self.assertEqual(calls["client.export", "Document()"], ("lib.Report", "confirmed"))
+
+    def test_instance_assignment_rejects_ambiguous_or_mutated_receivers(self):
+        cases = [
+            "doc.save(); doc = Report()",
+            "if flag: doc = Report()\n    doc.save()",
+            "doc = Report(); doc = factory(); doc.save()",
+            "doc = factory(); doc.save()",
+            "doc = Report(); doc.save = replacement; doc.save()",
+            "doc = Report(); del doc; doc.save()",
+            "doc = Report(); [doc.save() for doc in items]",
+            "doc = Report(); action = lambda doc: doc.save()",
+            "doc = Report(); Report.save = replacement; doc.save()",
+            "doc = Report(); alias = doc; alias.save()",
+        ]
+        for body in cases:
+            with self.subTest(body=body):
+                source = "class Report:\n    def save(self): pass\ndef factory(): return unknown()\n"
+                calls = edges(parse({"a.py": source + "def run():\n    " + body + "\n"}))
+                expression = "alias.save()" if "alias =" in body else "doc.save()"
+                self.assertEqual(calls["a.run", expression], (None, "unresolved"))
 
     def test_relative_aliases_shadowing_inheritance_and_dynamic_calls(self):
         graph = parse({
@@ -287,6 +423,125 @@ def shadow(Directory): Directory().lookup()
             ("example.Reverse.call", "self.run()"): ("example.Right.run", "probable"),
             ("example.Partial.call", "self.run()"): (None, "unresolved"),
         })
+
+    def test_src_fallback_respects_root_packages_and_stdlib(self):
+        sources = {"src/pkg/mod.py": "def run(): pass", "src/json.py": "def loads(): pass",
+                   "app.py": "from pkg.mod import run\nimport json\nrun()\njson.loads()"}
+        calls = edges(parse(sources))
+        self.assertEqual(calls["app", "run()"], ("src.pkg.mod.run", "probable"))
+        self.assertEqual(calls["app", "json.loads()"], (None, "unresolved"))
+        sources["pkg/mod.py"] = "def run(): pass"
+        self.assertEqual(edges(parse(sources))["app", "run()"], ("pkg.mod.run", "confirmed"))
+
+    def test_nested_fields_closures_and_inherited_prefix(self):
+        calls = edges(parse({"app.py": """
+class Base(External):
+    def run(self): pass
+class Worker(Base): pass
+class Session:
+    def __init__(self): self.worker = Worker()
+class App:
+    def __init__(self): self.session = Session()
+    def dispatch(self):
+        def inner(): self.session.worker.run()
+        def shadow(self): self.session.worker.run()
+    def override(self):
+        local = Session()
+        local.worker.run = other
+        local.worker.run()
+"""}))
+        self.assertEqual(calls["app.App.dispatch.inner", "self.session.worker.run()"], ("app.Base.run", "probable"))
+        self.assertEqual(calls["app.App.dispatch.shadow", "self.session.worker.run()"], (None, "unresolved"))
+        self.assertEqual(calls["app.App.override", "local.worker.run()"], (None, "unresolved"))
+
+    def test_loop_element_scope_and_chained_method_results(self):
+        calls = edges(parse({"app.py": """
+class Item:
+    def run(self): pass
+class Source:
+    def create(self): return Item()
+def make(): return Source()
+def use(items: list[Item]):
+    for item in items:
+        item.run()
+    item.after()
+    make().create().run()
+    result = make().create()
+    result.run()
+def after(items: list[Item]):
+    for item in items: pass
+    item.run()
+def rebound(items: list[Item]):
+    for item in items:
+        item = other()
+        item.run()
+"""}))
+        for expr in ("item.run()", "make().create().run()", "result.run()"):
+            self.assertEqual(calls["app.use", expr], ("app.Item.run", "probable"))
+        for name in ("after", "rebound"):
+            self.assertEqual(calls["app." + name, "item.run()"], (None, "unresolved"))
+
+    def test_nullable_factory_and_fluent_reassignment(self):
+        graph = parse({"app.py": """
+class Cursor:
+    def limit(self): return self
+    def replace(self): return other
+    def fetch(self): pass
+class Connection:
+    def execute(self, flag) -> Cursor | None:
+        if flag: return Cursor()
+        return None
+def good(conn: Connection):
+    cur = conn.execute(True)
+    cur = cur.limit()
+    cur.fetch()
+def bad(conn: Connection):
+    cur = conn.execute(True)
+    cur = cur.replace()
+    cur.fetch()
+"""})
+        calls = edges(graph)
+        self.assertEqual(calls["app.good", "cur.limit()"], ("app.Cursor.limit", "probable"))
+        self.assertEqual(calls["app.good", "cur.fetch()"], ("app.Cursor.fetch", "probable"))
+        self.assertEqual(calls["app.bad", "cur.fetch()"], (None, "unresolved"))
+
+    def test_conflicting_receiver_evidence_blocks_inference(self):
+        calls = edges(parse({"app.py": """
+class API:
+    def send(self): pass
+class Session:
+    def __init__(self): self.api = API()
+    @classmethod
+    def wrong(cls): cls.api.send()
+class Manager:
+    def __init__(self): self.session = Session()
+    def replace(self): self.session.api.send = other
+    def test(self): self.session.api.send()
+def bad() -> API:
+    value = 42
+    return value
+def run(): bad().send()
+"""}))
+        for name, expr in [("Session.wrong", "cls.api.send()"),
+                           ("Manager.test", "self.session.api.send()"), ("run", "bad().send()")]:
+            self.assertEqual(calls["app." + name, expr], (None, "unresolved"))
+
+    def test_framework_injection_requires_unique_app(self):
+        source = """
+from cliff.app import App
+from cliff.command import Command
+class Client:
+    def save(self): pass
+class Console(App):
+    def __init__(self): self.client = None
+    def prepare_to_run_command(self, command):
+        if not self.client: self.client = Client()
+class Write(Command):
+    def run(self): self.app.client.save()
+"""
+        key = ("app.Write.run", "self.app.client.save()")
+        self.assertEqual(edges(parse({"app.py": source}))[key], ("app.Client.save", "probable"))
+        self.assertEqual(edges(parse({"app.py": source + "class Second(App): pass\n"}))[key], (None, "unresolved"))
 
     def test_explicit_static_import_root_keeps_snapshot_paths(self):
         with TemporaryDirectory() as temp:
@@ -706,10 +961,20 @@ class RepositoryAPITests(unittest.TestCase):
         }
         self.assertEqual(len(containers), 3)
         self.assertIsNone(run["patch"])
+
+        async def wait_for_disconnect():
+            async with asyncio.timeout(3):
+                while run_id in self.app.state.log_stream.subscribers:
+                    await asyncio.sleep(0.01)
+
+        # Deliver the disconnect before TestClient cancels the ASGI scope.
+        # Check cleanup while the portal and database are still available.
         with self.client.websocket_connect(run_url + "/stream?after_seq=1") as socket:
             event = socket.receive_json()
             self.assertEqual(event["seq"], 2)
             self.assertEqual(event["event"], "container_log")
+            socket.close()
+            self.client.portal.call(wait_for_disconnect)
         draft = self.client.post(run_url + "/patch", json={"mode": "reviewed"})
         self.assertEqual(draft.status_code, 201, draft.text)
         candidate = draft.json()["data"]
@@ -737,6 +1002,8 @@ class RepositoryAPITests(unittest.TestCase):
                     break
             self.assertEqual(message["seq"], verified["verification_seq"])
             self.assertEqual(message["payload"]["status"], "verified")
+            stream.close()
+            self.client.portal.call(wait_for_disconnect)
         exported = self.client.get(patch_url + "/export")
         self.assertEqual(exported.status_code, 200)
         self.assertIn("attachment", exported.headers["Content-Disposition"])

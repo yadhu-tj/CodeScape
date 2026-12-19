@@ -2,13 +2,13 @@
 
 ## Current state
 
-GitHub main was at f6f5059. Phase 7.3 validation is published on feat/phase-7.3-validation at aab0cea. The owner handles the PR and merge. Phase 7.4 is complete on feat/phase-7.4-rendering, based on aab0cea. The validation commits were still pending integration into main at closeout. Keep review documents and editor locks local.
+GitHub main at 08c6b9d includes both Phase 7.3 and 7.4 merges. Phase 7.5 is complete on feat/phase-7.5-resolution, based on 08c6b9d. Preserve unrelated presentation files and locks.
 
-See [rendering results](../PHASE7_4.md), [validation](../PHASE7_3_VALIDATION.md), [decisions](DECISION_LOG.md) and [tracker](../task_tracker.md). The renderer batches spheres and line segments, keeps hit targets and limits D3 work. The build, ten frontend tests, canvas click check and live Payflow Docker workflow passed. The backend suite was last run during 7.3. Software rendering remains limited.
+[Phase 7.5 validation](../PHASE7_5.md). The final run passed 65 backend tests with Docker, ten frontend tests and the production build. Seven original snapshots retained their gains. Three unseen projects passed the bounded AST checks. The report distinguishes these from live CosmosID and Harlequin checks and the controlled Payflow workflow. Test data remains local. Old stored graphs need fresh imports to reflect the new analysis.
 
 ## Next reproducible step
 
-Phase 7.4 rendering acceptance passed locally. The final build keeps dense layouts stable after warmup. On the GTX 1650 the seven workloads reached 143.01–144 median FPS. Two repeat Trio sessions had no release intervals over 50 ms. One earlier session slowed across orbit and drag too. If this recurs, run BENCH_PHASES as described in [the report](../PHASE7_4.md) and capture a system trace alongside the browser trace. Docker and Radeon results predate the final layout adjustment. Review the rendering changes against feat/phase-7.3-validation until that branch lands. Then check the diff against main before merging Phase 7.4. Phase 8 remains optional. Developer review is required for generated patches.
+The owner handles the PR and merge. After integration, verify a fresh checkout of main using the checks below. Phase 8 is deferred in full, including local AI and architectural drift comparison. Retain human review for generated patches.
 
 ## Checks and setup
 

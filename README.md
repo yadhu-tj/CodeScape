@@ -224,7 +224,10 @@ For a `src/` layout, send `{"source":"my-project","import_root":"src"}`. The
 static import root defaults to `.` and is relative to the repository. It
 controls how Python files are named for import resolution, so
 `src/pkg/auth.py` is importable as `pkg.auth`. The graph still includes other
-Python files and keeps repository-relative file paths.
+Python files and keeps repository-relative file paths. With the default root,
+a nonconflicting package under src can also satisfy static imports. These
+inferred links are probable. Live sandbox execution still requires an explicit
+compatible import root.
 
 The graph includes symbol spans and confidence-tagged calls, imports, and
 inheritance. Unresolved calls retain their source expression and line.
