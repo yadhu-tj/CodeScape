@@ -120,10 +120,95 @@ async function benchmark(spec, mode) {
     await clickText("Simulate blast radius");
     await waitText("Clear blast radius");
     await delay(2500);
+    const profile = process.env.BENCH_PROFILE === "1" && process.env.BENCH_PHASES !== "1";
+    if (profile) {
+      await call("Profiler.enable");
+      await call("Profiler.start");
+      await evaluate(`{
+        const gl = document.querySelector(".scene canvas").getContext("webgl2");
+        const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+        window.draws = 0;
+        window.gpuMs = [];
+        for (const key of ["drawArrays","drawElements","drawElementsInstanced","drawArraysInstanced"]) {
+          const draw = gl[key].bind(gl);
+          gl[key] = (...args) => { window.draws++; draw(...args); };
+        }
+        if (timer) requestAnimationFrame(function sample() {
+          const q = gl.createQuery();
+          gl.beginQuery(timer.TIME_ELAPSED_EXT, q);
+          requestAnimationFrame(() => {
+            gl.endQuery(timer.TIME_ELAPSED_EXT);
+            function read() {
+              if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) return requestAnimationFrame(read);
+              if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) window.gpuMs.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+              gl.deleteQuery(q);
+              requestAnimationFrame(sample);
+            }
+            requestAnimationFrame(read);
+          });
+        });
+      }`);
+    }
     const [x,y] = await evaluate(`(() => {const r=document.querySelector(".scene canvas").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`);
+    if (process.env.BENCH_PHASES === "1") {
+      // Use actual DragControls state. A center press can hit either a node or empty space.
+      const sample = (name, values) => {
+        assert(values.length > 0, name);
+        values.sort((a,b) => a-b);
+        const total = values.reduce((a,b) => a+b, 0);
+        console.log(name, "fps/p95/max/>50ms", (1000*values.length/total).toFixed(1),
+          values[Math.ceil(values.length*.95)-1].toFixed(1), values.at(-1).toFixed(1),
+          values.filter(ms => ms > 50).length);
+      };
+      for (const kind of ["orbit", "node", "node", "node"]) {
+        const mouse = (type, dx, dy, pressed) => call("Input.dispatchMouseEvent", {
+          type, x:x+dx, y:y+dy, button:pressed || type==="mouseReleased" ? "left" : "none",
+          buttons:pressed ? 1 : 0, clickCount:1,
+        });
+        const offsets = kind === "orbit" ? [[-150,-220],[150,210],[150,-180]] :
+          Array.from({length:169}, (_,i) => [((i+6)%13-6)*23, (Math.floor(i/13+6)%13-6)*23]);
+        let start;
+        for (const [dx,dy] of offsets) {
+          await mouse("mouseMoved",dx,dy,false);
+          await delay(90);
+          if (await evaluate('Boolean(document.querySelector(".scene .float-tooltip-kap")?.textContent)') === (kind === "node")) {
+            start = [dx,dy];
+            break;
+          }
+        }
+        assert(start, "no target for " + kind);
+        const [dx,dy] = start;
+        await evaluate(`{
+          window.intervals = [];
+          let last = performance.now();
+          window.handle = requestAnimationFrame(function frame() {
+            const now = performance.now();
+            window.intervals.push(now-last);
+            last = now;
+            window.handle = requestAnimationFrame(frame);
+          });
+        }`);
+        await mouse("mousePressed",dx,dy,true);
+        assert.equal(await evaluate('Boolean(document.querySelector(".scene canvas.grabbable"))'), kind === "node", kind);
+        const begin = performance.now();
+        while (performance.now()-begin < 1500) {
+          await mouse("mouseMoved",dx+45*Math.sin((performance.now()-begin)*Math.PI/750),dy,true);
+          await delay(16);
+        }
+        await mouse("mouseMoved",dx+8,dy,true);
+        sample(kind, await evaluate("window.intervals.splice(0)"));
+        await mouse("mouseReleased",dx+8,dy,false);
+        await delay(2500);
+        sample(kind + "-release", await evaluate("cancelAnimationFrame(window.handle);window.intervals"));
+        assert.equal(await readRenderer(),renderer);
+      }
+      assert.deepEqual(exceptions,[]);
+      return;
+    }
     for (let run=0; run<3; run++) {
       await evaluate(`{
         const frames = window.framesMs = [];
+        window.draws = 0;
         let previous;
         window.frameId = requestAnimationFrame(function sample(now) {
           if (previous !== undefined) frames.push(now - previous);
@@ -145,8 +230,15 @@ async function benchmark(spec, mode) {
       assert(Math.abs(duration - (performance.now() - begin)) < 1000, "Invalid frame sampling window");
       frames.sort((a,b)=>a-b);
       assert.equal(await readRenderer(), renderer);
+      if (profile) console.log("draws/frame", Math.round(await evaluate("window.draws") / frames.length));
       console.log(mode, project, run+1, frames.length, (1000*frames.length/duration).toFixed(2),
         frames[Math.ceil(frames.length*.95)-1].toFixed(2));
+    }
+    if (profile) {
+      const { profile: cpu } = await call("Profiler.stop");
+      console.log("GPU interval ms", await evaluate("window.gpuMs.sort((a,b)=>a-b)[Math.floor(window.gpuMs.length/2)] ?? 'unavailable'"));
+      console.log("CPU self samples", cpu.nodes.sort((a,b) => b.hitCount-a.hitCount).slice(0,12)
+        .map(n => [n.callFrame.functionName, n.callFrame.columnNumber, n.hitCount]));
     }
     assert.deepEqual(exceptions,[]);
   }, mode === "gtx");

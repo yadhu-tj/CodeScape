@@ -77,7 +77,11 @@ export async function withChrome(hardware, run, highPerformance = false) {
     await run({ call, evaluate, poll, visible, waitText, clickText, hasText, exceptions });
   } finally {
     ws?.close();
-    chrome.kill();
-    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+    if (chrome.exitCode === null && chrome.signalCode === null) {
+      const exited = new Promise(resolve => chrome.once("exit", resolve));
+      chrome.kill();
+      await exited;
+    }
+    await rm(profile, { recursive: true, force: true, maxRetries: 10 });
   }
 }
