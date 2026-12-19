@@ -49,7 +49,7 @@ def create_app(demo_mode: bool | None = None) -> FastAPI:
         finally:
             await database.dispose()
 
-    application = FastAPI(title="CodeScape", lifespan=lifespan)
+    application = FastAPI(title="CodeScape", version="1.0.0", lifespan=lifespan)
     application.state.settings = settings
     application.include_router(repos_router)
     application.include_router(nodes_router)
