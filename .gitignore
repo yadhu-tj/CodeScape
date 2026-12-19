@@ -14,3 +14,8 @@ data/runs/
 data/evidence/
 .coverage
 htmlcov/
+
+# Local review exports and LibreOffice locks
+/CodeScape_MCA401_Review.pdf
+/CodeScape_MCA401_Review.pptx
+.~lock.*#
