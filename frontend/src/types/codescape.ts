@@ -99,6 +99,7 @@ export interface SandboxEvidence {
 }
 
 export interface PatchProposal {
+  verification_seq?: number;
   replay?: boolean;
   id: number;
   status: "proposed" | "verified" | "failed";
