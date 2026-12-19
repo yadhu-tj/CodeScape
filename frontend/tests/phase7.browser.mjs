@@ -83,7 +83,7 @@ await withChrome(false, async ({ call, evaluate, poll, visible, waitText, clickT
     e.dst_node_id === null && e.raw_callee_expr === "handler(payload)"));
   const objects = createSceneObjects(graph);
   const stub = objects.stubs.find(({ edge }) => edge.src_node_id === dispatcher.id && edge.raw_callee_expr === "handler(payload)");
-  assert(stub.line.material.isLineDashedMaterial && stub.line.geometry.getAttribute("lineDistance"));
+  assert(stub && objects.stubLines.material.isLineDashedMaterial && objects.stubLines.geometry.getAttribute("lineDistance"));
   objects.dispose();
   if (github) {
     assert.equal(repo.source_url, source);

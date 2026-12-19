@@ -209,3 +209,6 @@ Last updated: 2026-12-13 (India Standard Time)
 - Original tracker now counts 99/101. Exact planned tree and native Windows
   sandbox compatibility remain open. Validation follow-ups are separate.
 2026-12-18 Matched GTX 1650, Radeon and SwiftShader across 63 samples. Large graphs remained below 60 FPS. See PHASE7_3_VALIDATION.md.
+2026-12-19 Phase 7.4 local rendering changes. Published Phase 7.3 validation at aab0cea. Batched geometry and bounded layout raised GTX Trio median from 8.19 to 88.63 FPS and Radeon from 7.94 to 101.50 FPS. Build, ten frontend tests, canvas picking and live Payflow Docker passed. Repeated drag stalls remain under investigation. See PHASE7_4.md.
+2026-12-19 Phase 7.4 local acceptance passed. Removed dense layout restarts after release. GTX Trio median 143.01 FPS. Six repeat releases with no intervals over 50 ms. Earlier broad slowdown documented in PHASE7_4.md. Final build, ten frontend tests and Payflow picking passed.
+2026-12-19 Closed Phase 7.4 on feat/phase-7.4-rendering. Review against the Phase 7.3 validation branch until it lands on main. See PHASE7_4.md for results and limitations.
