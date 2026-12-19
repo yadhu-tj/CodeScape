@@ -36,6 +36,12 @@ A patch ID can be reused after failure. Replaying a missed completion for that I
 
 The in-app walkthrough exposed an ID collision after a database reset. Bind graph restoration to repository identity and source metadata when the list is available. If the API is unavailable, continue to show the explicitly labelled offline snapshot. The browser test simulates both states.
 
+## Large graph rendering
+
+19 December 2026. The [matched profiles](../PHASE7_4.md) showed costly D3 repulsion and hundreds of draws in the original Trio view. Keep the entire resolved topology in D3 and keep unresolved calls separately pickable. Batch node and link rendering while retaining per-node transforms for camera, drag and hit testing. Preserve each confidence class.
+
+The first implementation restored all forces on release. DragControls resets the cooldown even on pointer release. Three Trio releases each produced 20 intervals over 50 ms, matching the 20 live ticks. The final policy keeps 40 warmup ticks on the full resolved graph. Below 300 nodes keep the default live limit, from 300 through 999 allow 45 live ticks, and from 1,000 use zero live ticks. The graph library still publishes transforms at engine stop. Dragging updates the moved node and its edges without shifting the surrounding layout. This gives up further global settling on large graphs and can leave overlaps. Positions remain local to the view. Recheck the layout boundary tests and the separate drag and release traces after graph library changes.
+
 ## Evidence boundaries
 
 The initial handover used recent exchanges in the Phase 0–7, discussion and UI conversations, repository history and local files. It is a synthesis, not a transcript. Earlier suggestions may have been superseded. When changing a decision, record the date, previous constraint, new evidence, chosen alternative and affected tests here.

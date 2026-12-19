@@ -237,8 +237,21 @@ Local acceptance on 17 December 2026. [Evidence and reproduction](PHASE7_2.md). 
 
 #### Follow-ups outside the validation round
 
-- [ ] Performance follow-up: profile large graphs, then repeat the same hardware workloads. Preserve unresolved calls, selection and navigation. The sample exceeded 60 FPS on the two smaller workloads only.
+- [x] Profile large graphs and repeat the hardware workloads in Phase 7.4.
 - [ ] Evaluate independently reviewed external defects before claiming real-project repair quality.
+
+### Phase 7.4 - Rendering performance (complete)
+
+[Matched results, limitations and reproduction](PHASE7_4.md)
+
+- [x] R1 Profile CPU layout and WebGL draw calls on Trio before and after optimization.
+- [x] R2 Instance node spheres while retaining selection and active state effects.
+- [x] R3 Batch resolved edges by confidence and preserve impact filtering.
+- [x] R4 Batch dashed unresolved calls and test segment identity.
+- [x] R5 Use a stable layout after warmup for graphs of 1,000 nodes or more.
+- [x] R6 Check camera interruption, pointer picking and file navigation.
+- [x] R7 Repeat seven pinned GTX workloads. Median FPS exceeded the respective 120, 60, 60, 45 and 30 targets at 159, 444, 1,301, 1,882 and 3,201 nodes.
+- [x] Fix repeated 20-frame stalls after node release. Two fresh GTX Trio sessions and one Werkzeug session showed zero intervals over 50 ms across nine releases. The first post-fix Trio session also experienced a broader slowdown, documented in the report.
 
 ## Phase 8 — Optional Future Extensions (If Time Permits)
 > Owner: **Yadhu** · Dependency: Phase 7 complete (100% optional, non-blocking)
