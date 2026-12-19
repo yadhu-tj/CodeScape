@@ -42,6 +42,28 @@ The in-app walkthrough exposed an ID collision after a database reset. Bind grap
 
 The first implementation restored all forces on release. DragControls resets the cooldown even on pointer release. Three Trio releases each produced 20 intervals over 50 ms, matching the 20 live ticks. The final policy keeps 40 warmup ticks on the full resolved graph. Below 300 nodes keep the default live limit, from 300 through 999 allow 45 live ticks, and from 1,000 use zero live ticks. The graph library still publishes transforms at engine stop. Dragging updates the moved node and its edges without shifting the surrounding layout. This gives up further global settling on large graphs and can leave overlaps. Positions remain local to the view. Recheck the layout boundary tests and the separate drag and release traces after graph library changes.
 
+## 19 December 2026 - Assigned instance methods
+
+CosmosID exposed missed calls on named local instances. Reuse import lookup and method resolution order only for a single direct constructor assignment in the same scope whose enclosing block contains the later call. Keep the constructor edge separate. Reject rebinding, hidden receivers and explicit writes to the member. Tag inferred methods probable because Python dispatch is dynamic. Avoid matching by method name alone. See [paired evidence](../PHASE7_5.md) and the Phase 2 parser tests.
+
+## 19 December 2026 - Receiver evidence beyond assignments
+
+The second pass supersedes the earlier blanket rejection of factory calls. Infer a probable target from simple local class annotations, a single unconditional initializer field assignment or a synchronous factory with consistent class evidence and a final return. Follow one local constructor inside a factory. Keep arbitrary decorators, async and generator results, unions, dynamic registry lookups and conflicting returns unresolved. A write to a sibling property preserves the field type, while overwriting the invoked method blocks the inference. See [the paired comparison](../PHASE7_5.md) and the Phase 2 regression tests.
+
+## 19 December 2026 - Internal call audit
+
+Keep origin estimates separate from graph confidence. Run the read-only audit on fingerprint-verified snapshots. Compare independent AST call spans and definition locations, and report manual failure review separately. A local name match alone cannot justify traversal. See [the audit](../PHASE7_5.md).
+
+## 19 December 2026 - Bounded structural inference
+
+Default static lookup may fall back to a unique src package when no competing repository root or standard-library name exists. Preserve qualified names, explicit roots and execution settings. Inferred links remain probable. Follow bounded receiver and factory chains, simple typed loop variables within the loop body, unshadowed enclosing method receivers and the known single-parent prefix before unknown ancestors. For nullable returns, infer the successful path only with concrete class evidence. A single reassignment is supported when its method returns the receiver consistently.
+
+The Cliff-specific rule requires one recognizable App, command subclasses, a None initializer and one constructor in the preparation hook. This is conditional framework evidence. Keep its gains distinct in [the iteration 4 report](../PHASE7_5.md). Validate negative cases before adding any other adapter.
+
+## 19 December 2026 - Final receiver checks
+
+Contradictory bindings take precedence over return annotations. Do not infer instance fields for a class receiver, and track nested member writes across methods. The [final audit](../PHASE7_5.md) includes three adversarial regression cases. Leave inherited test fixtures and runtime injection outside the closed Phase 7.5 scope.
+
 ## Evidence boundaries
 
 The initial handover used recent exchanges in the Phase 0–7, discussion and UI conversations, repository history and local files. It is a synthesis, not a transcript. Earlier suggestions may have been superseded. When changing a decision, record the date, previous constraint, new evidence, chosen alternative and affected tests here.

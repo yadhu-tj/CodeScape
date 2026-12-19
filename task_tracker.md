@@ -253,8 +253,18 @@ Local acceptance on 17 December 2026. [Evidence and reproduction](PHASE7_2.md). 
 - [x] R7 Repeat seven pinned GTX workloads. Median FPS exceeded the respective 120, 60, 60, 45 and 30 targets at 159, 444, 1,301, 1,882 and 3,201 nodes.
 - [x] Fix repeated 20-frame stalls after node release. Two fresh GTX Trio sessions and one Werkzeug session showed zero intervals over 50 ms across nine releases. The first post-fix Trio session also experienced a broader slowdown, documented in the report.
 
-## Phase 8 — Optional Future Extensions (If Time Permits)
-> Owner: **Yadhu** · Dependency: Phase 7 complete (100% optional, non-blocking)
+### Phase 7.5 - Dependency resolution (complete)
+
+- [x] Link single local constructor assignments to methods through existing import and inheritance lookup with probable confidence.
+- [x] Test rebinding, branch boundaries, shadowing, method replacement and unknown factories.
+- [x] Compare four matched snapshots and verify the two missing CosmosID impact paths. See [measurements](PHASE7_5.md).
+- [x] Infer instance fields, annotated parameters and simple factory returns with conservative exclusions. Repeat all four imports and audit the 29 new probable links.
+- [x] Classify all 2,148 unresolved calls and check a bounded independent reference set on the same four snapshots. See the iteration 3 limitations in PHASE7_5.md.
+- [x] Iteration 4 covered src fallback, receiver chains, inheritance, typed loops, closures and factory propagation. Seven matched snapshots gained 354 probable links.
+- [x] Iteration 5 closed after three unseen projects, seven pinned regressions, false-positive fixes, live impact checks, Payflow Docker verification and browser validation. See [final evidence and limitations](PHASE7_5.md).
+
+## Phase 8 — Deferred
+> Owner: **Yadhu** · Both optional extensions are deferred. Phase 7.5 closes feature development for this release.
 
 | # | Task | Owner | Status | Notes |
 |---|---|---|---|---|
