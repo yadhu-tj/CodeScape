@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Vector3 } from "three";
+import { Color, Raycaster, Vector3 } from "three";
 
-import { cameraStandoff, createCameraFlight, createSceneObjects } from "../src/components/Canvas/sceneObjects.ts";
+import { cameraStandoff, createCameraFlight, createSceneObjects, layoutTicks } from "../src/components/Canvas/sceneObjects.ts";
 import { createHudStore } from "../src/store/useHudStore.ts";
+
+test("dense graphs never restart live layout on drag release", () => {
+  assert.deepEqual([0, 299, 300, 999, 1000, 3201].map(layoutTicks),
+    [Infinity, Infinity, 45, 45, 0, 0]);
+});
 
 const repo = { id: 1, name: "fixture", source_sha256: null };
 const summary = { node_count: 2, edge_count: 3, calls_by_confidence: { unresolved: 1 } };
@@ -57,6 +62,40 @@ test("selection follows settling nodes and uses the current controls target afte
   assert.notDeepEqual(target, node);
 });
 
+test("batched node and stub hits map to source objects after layout changes", () => {
+  const graph = createSceneObjects({
+    nodes: [1, 2].map(id => ({ id, complexity: 1, file_path: id + ".py" })),
+    edges: [1, 2].map(id => ({ id, src_node_id: id, dst_node_id: null, kind: "calls", confidence: "unresolved" })),
+  });
+  try {
+    const second = graph.nodes.get(2);
+    second.object.position.x = 50;
+    second.object.updateMatrixWorld();
+    graph.sync();
+    const ray = new Raycaster(new Vector3(50, 0, 20), new Vector3(0, 0, -1));
+    assert.equal(ray.intersectObject(second.object)[0].object, second.body);
+    const { origin, start, end } = graph.stubs[1];
+    const middle = start.clone().lerp(end, 0.5).add(origin);
+    ray.ray.origin.copy(middle).z += 20;
+    const hit = ray.intersectObject(graph.stubLines)[0];
+    assert.equal(graph.stubs[hit.index / 2].edge.src_node_id, 2);
+    graph.paintNode(2, "IDLE", "#ffba73");
+    const color = new Color();
+    graph.instances.getColorAt(1, color);
+    assert.equal(color.getHexString(), "ffba73");
+    graph.paintNode(2, "TESTING");
+    graph.sync();
+    assert.equal(second.body.visible, true);
+    assert.equal(graph.instances.instanceMatrix.array[16], 0);
+    graph.paintNode(2, "IDLE");
+    graph.sync();
+    assert.equal(second.body.visible, false);
+    assert.ok(graph.instances.instanceMatrix.array[16] > 0);
+  } finally {
+    graph.dispose();
+  }
+});
+
 test("geometry is shared and unresolved calls never enter the force graph", () => {
   const nodes = [
     { id: 1, complexity: 1, file_path: "one.py" },
@@ -77,10 +116,28 @@ test("geometry is shared and unresolved calls never enter the force graph", () =
     assert.notEqual(objects.data.nodes[0], nodes[0]);
     assert.deepEqual(objects.data.links.map(({ id, target }) => [id, target]), [[1, 2], [2, 1]]);
     assert.equal(objects.stubs.length, 1);
-    assert.equal(objects.stubs[0].line.material.isLineDashedMaterial, true);
+    assert.equal(objects.stubLines.material.isLineDashedMaterial, true);
     for (const edge of objects.data.links) objects.paintEdge(edge);
-    assert.equal(objects.edgeLines.get(1).material.opacity, 1);
-    assert.ok(objects.edgeLines.get(2).material.opacity < 1);
+    assert.equal(objects.solid.lines.material.opacity, 1);
+    assert.ok(objects.probable.lines.material.opacity < 1);
+    first.object.position.set(1, 2, 3);
+    second.object.position.set(7, 8, 9);
+    objects.sync();
+    assert.deepEqual([...objects.solid.positions.array], [1, 2, 3, 7, 8, 9]);
+    assert.deepEqual([...objects.probable.positions.array], [7, 8, 9, 1, 2, 3]);
+    assert.equal(objects.group.children.length, 4);
+    const version = objects.instances.instanceMatrix.version;
+    objects.sync();
+    assert.equal(objects.instances.instanceMatrix.version, version);
+    const stub = objects.stubLines.geometry.getAttribute("position");
+    const start = stub.getX(0);
+    first.object.position.x += 5;
+    objects.invalidate();
+    objects.paintEdge(objects.data.links[0], undefined, true);
+    objects.sync();
+    assert.deepEqual([...objects.solid.positions.array], [6, 2, 3, 6, 2, 3]);
+    assert.ok(Math.abs(stub.getX(0) - start - 5) < 1e-5);
+    assert.equal(objects.instances.instanceMatrix.array[12], 6);
     objects.paintNode(1, "FOCUSED");
     assert.equal(first.rim.visible, true);
     assert.equal(first.rim.scale.x, first.radius * 1.25);

@@ -7,7 +7,7 @@ import type { TrackballControls } from "three/addons/controls/TrackballControls.
 import { useHudStore, type CanvasController, type HudStore } from "../../store/useHudStore";
 import type { GraphNode, RepositoryGraph, VisualNodeState } from "../../types/codescape";
 import { createParticleEngine } from "./ParticleEngine";
-import { createCameraFlight, createSceneObjects, sceneColors, type ResolvedEdge } from "./sceneObjects";
+import { createCameraFlight, createSceneObjects, layoutTicks, sceneColors, type ResolvedEdge } from "./sceneObjects";
 
 type GraphMethods = ForceGraphMethods<NodeObject<GraphNode>, LinkObject<GraphNode, ResolvedEdge>>;
 
@@ -107,7 +107,14 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
     // The library's tween cancellation can throw when a second node is selected mid-flight.
     const cameraFlight = createCameraFlight(camera.position, () => controls.target);
     const effects = createParticleEngine(objects.data.links.length);
-    scene.add(objects.stubGroup, effects.group);
+    scene.add(objects.group, effects.group);
+    // The layout tick precedes the library's node transform updates. Upload
+    // only once those transforms are final for the current render.
+    const previousRender = scene.onBeforeRender;
+    scene.onBeforeRender = function (...args) {
+      previousRender.apply(this, args);
+      objects.sync();
+    };
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const simulatedNodes = new Map(objects.data.nodes.map((node) => [node.id, node as NodeObject<GraphNode>]));
     const position = (id: number) => objects.nodes.get(id)?.object.position;
@@ -150,7 +157,7 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
       const affectedTestEdges = new Set(impact?.affected_test_edges.map(({ id }) => id));
       affected = objects.data.links.filter(({ id }) => affectedEdges.has(id) || affectedTestEdges.has(id));
       showUnresolved = state.showUnresolved;
-      objects.stubGroup.visible = showUnresolved;
+      objects.stubLines.visible = showUnresolved;
       if (!showUnresolved) label.hidden = true;
       if (activeId !== state.selectedId) activeState = "IDLE";
       activeId = state.selectedId;
@@ -189,20 +196,18 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
 
     const raycaster = new Raycaster();
     const pointer = new Vector2();
-    const stubsByLine = new Map(objects.stubs.map((stub) => [stub.line, stub.edge]));
-    const stubLines = objects.stubs.map(({ line }) => line);
     const nodeBodies = [...objects.nodes.values()].map(({ body }) => body);
     raycaster.params.Line = { threshold: 0.9 };
     function hitStub(event: MouseEvent) {
-      if (!showUnresolved || !stubLines.length) return undefined;
+      if (!showUnresolved || !objects.stubs.length) return undefined;
       const { left, top, width, height } = surface.getBoundingClientRect();
       pointer.set(2 * (event.clientX - left) / width - 1, 1 - 2 * (event.clientY - top) / height);
       raycaster.setFromCamera(pointer, camera);
-      const hit = raycaster.intersectObjects(stubLines, false).find(({ object }) => object.visible);
+      const hit = raycaster.intersectObject(objects.stubLines, false)[0];
       if (!hit) return undefined;
       const occluder = raycaster.intersectObjects(nodeBodies, false)[0];
       if (occluder && occluder.distance < hit.distance) return undefined;
-      return stubsByLine.get(hit.object as (typeof stubLines)[number]);
+      return hit.index === undefined ? undefined : objects.stubs[hit.index / 2]?.edge;
     }
     stubPick.current = (event) => {
       const edge = hitStub(event);
@@ -210,7 +215,13 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
       return Boolean(edge);
     };
     function hideTooltip() { label.hidden = true; }
+    let hoverFrame = 0;
     function hoverStub(event: PointerEvent) {
+      cancelAnimationFrame(hoverFrame);
+      if (event.buttons) return hideTooltip();
+      hoverFrame = requestAnimationFrame(() => updateTooltip(event));
+    }
+    function updateTooltip(event: PointerEvent) {
       const edge = event.buttons ? undefined : hitStub(event);
       if (!edge) return hideTooltip();
       const { left, top, width } = surface.getBoundingClientRect();
@@ -221,7 +232,11 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
       label.hidden = false;
     }
     surface.addEventListener("pointermove", hoverStub);
-    surface.addEventListener("pointerleave", hideTooltip);
+    function leave() {
+      cancelAnimationFrame(hoverFrame);
+      hideTooltip();
+    }
+    surface.addEventListener("pointerleave", leave);
 
     let frame: number;
     function animate(now: number) {
@@ -235,13 +250,6 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
         }
       }
       cameraFlight.tick(now, motion.matches);
-      if (showUnresolved) {
-        for (const { edge, line } of objects.stubs) {
-          const origin = position(edge.src_node_id);
-          line.visible = Boolean(origin);
-          if (origin) line.position.copy(origin);
-        }
-      }
       const active = activeId === null ? undefined : objects.nodes.get(activeId);
       if (active && !motion.matches) {
         if (activeState === "ANALYZING") active.body.material.emissiveIntensity = 0.45 + 0.3 * Math.sin(now / 170);
@@ -259,14 +267,15 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
       stopFocus.current = undefined;
       controls.removeEventListener("start", cancelFlight);
       surface.removeEventListener("pointermove", hoverStub);
-      surface.removeEventListener("pointerleave", hideTooltip);
-      hideTooltip();
+      surface.removeEventListener("pointerleave", leave);
+      leave();
       stubPick.current = undefined;
       store.canvasControllerRef.current = null;
-      scene.remove(objects.stubGroup, effects.group);
+      scene.onBeforeRender = previousRender;
+      scene.remove(objects.group, effects.group);
       effects.dispose();
     };
-  }, [objects, ready, store]);
+  }, [graph, objects, ready, store]);
 
   return <div className="scene-viewport" ref={viewport}>
     {ready && <ForceGraph3D<GraphNode, ResolvedEdge>
@@ -280,7 +289,12 @@ const Canvas = memo(function Canvas({ graph, store }: { graph: RepositoryGraph; 
       controlType="trackball"
       warmupTicks={40}
       nodeThreeObject={objects.nodeObject}
-      linkThreeObject={objects.linkObject}
+      linkVisibility={false}
+      cooldownTicks={layoutTicks(graph.nodes.length)}
+      onEngineTick={objects.invalidate}
+      onEngineStop={objects.invalidate}
+      onNodeDrag={objects.invalidate}
+      onNodeDragEnd={objects.invalidate}
       nodeLabel={nodeLabel}
       onNodeClick={(node, event) => {
         if (!stubPick.current?.(event)) store.selectNode(node.id);
