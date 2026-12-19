@@ -201,7 +201,7 @@ bundled example instead. Recorded demo mode has no GitHub import.
 For live terminal logs, include the exact frontend origin in the backend's
 `CORS_ORIGINS` before starting it. The browser test uses `http://127.0.0.1:5173`.
 The default `http://localhost:5173` is a different origin. See the
-[GitHub walkthrough](PHASE7_3.md) for the controlled regression.
+[GitHub walkthrough](PHASE7_3.md) for the controlled regression. The [real-world validation report](PHASE7_3_VALIDATION.md) covers larger graphs, the hardware measurements and retry behavior.
 
 Send an empty JSON object to ingest the bundled showcase. Use the returned
 repository ID to retrieve its graph or search stored symbols.

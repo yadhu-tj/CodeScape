@@ -357,6 +357,18 @@ class SnapshotTests(unittest.TestCase):
                 self.acquire(source)
         self.assertFalse(self.storage.exists())
 
+    def test_interrupted_clone_discards_partial_files_and_allows_retry(self):
+        def interrupted(_url, path):
+            path.mkdir()
+            (path / "partial.py").touch()
+            raise ConnectionResetError
+
+        with patch.object(repository_snapshot, "_clone", side_effect=interrupted):
+            with self.assertRaises(RepositoryInputError):
+                self.acquire("https://github.com/example/project")
+        self.assertEqual(list(self.storage.iterdir()), [])
+        self.assertTrue((self.acquire().path / "app.py").exists())
+
     def test_rejects_large_snapshot_and_cleans_up(self):
         with patch.object(repository_snapshot, "MAX_FILE_BYTES", 5):
             with self.assertRaisesRegex(RepositoryInputError, "limit"):
@@ -717,6 +729,14 @@ class RepositoryAPITests(unittest.TestCase):
         self.client.portal.call(replace_diff, candidate["unified_diff"])
         verified = self.client.post(patch_url + "/verify").json()["data"]
         self.assertEqual(verified["status"], "verified", verified)
+        self.assertGreater(verified["verification_seq"], rejected["verification_seq"])
+        with self.client.websocket_connect(run_url + "/stream?after_seq=" + str(rejected["verification_seq"])) as stream:
+            while True:
+                message = stream.receive_json()
+                if message["event"] == "patch_verification_completed":
+                    break
+            self.assertEqual(message["seq"], verified["verification_seq"])
+            self.assertEqual(message["payload"]["status"], "verified")
         exported = self.client.get(patch_url + "/export")
         self.assertEqual(exported.status_code, 200)
         self.assertIn("attachment", exported.headers["Content-Disposition"])

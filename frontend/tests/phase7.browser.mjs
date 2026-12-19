@@ -1,10 +1,8 @@
 // Run with a local production preview on 5173 and a disposable, seeded API.
 import { createSceneObjects } from "../src/components/Canvas/sceneObjects.ts";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { join } from "node:path";
-import { cpus, tmpdir } from "node:os";
+import { withChrome } from "./chrome.mjs";
+import { cpus } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 
 const demo = process.argv.includes("--demo");
@@ -15,65 +13,7 @@ const github = process.argv.includes("--github");
 assert(!(github && demo), "GitHub import requires live mode");
 const source = "https://github.com/yadhu-tj/payflow-core";
 const previous = github ? await get("/repos") : [];
-const profile = await mkdtemp(join(tmpdir(), "codescape-phase7-"));
-const chrome = spawn(process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", [
-  "--headless=new", "--remote-debugging-port=0", "--window-size=1440,900", "--disable-background-networking",
-  "--enable-unsafe-swiftshader", "--use-angle=swiftshader", `--user-data-dir=${profile}`, "about:blank",
-], { windowsHide: true, stdio: "ignore" });
-let ws;
-async function poll(check, label, timeout = 15000) {
-  const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
-    const value = await check();
-    if (value) return value;
-    await delay(80);
-  }
-  throw new Error(`Timed out checking ${label}`);
-}
-try {
-  const port = await poll(async () => {
-    try { return (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split(/\r?\n/)[0]; }
-    catch { return false; }
-  }, "Chrome debugging port");
-  const [page] = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).filter(({ type }) => type === "page");
-  ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((done, reject) => {
-    ws.addEventListener("open", done, { once: true });
-    ws.addEventListener("error", reject, { once: true });
-  });
-  let id = 0;
-  const requests = new Map();
-  const exceptions = [];
-  ws.addEventListener("message", ({ data }) => {
-    const event = JSON.parse(data);
-    if (event.method === "Runtime.exceptionThrown") {
-      const detail = event.params.exceptionDetails;
-      exceptions.push(detail.exception?.description ?? detail.text);
-    }
-    if (requests.has(event.id)) {
-      requests.get(event.id)(event);
-      requests.delete(event.id);
-    }
-  });
-  function call(method, params = {}) {
-    return new Promise((done, reject) => {
-      const requestId = ++id;
-      requests.set(requestId, (message) => message.error ? reject(message.error) : done(message.result));
-      ws.send(JSON.stringify({ id: requestId, method, params }));
-    });
-  }
-  async function evaluate(expression) {
-    const result = await call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? "Evaluation failed");
-    return result.result.value;
-  }
-  const visible = async (selector) => await evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`);
-  const hasText = (term) => evaluate(`document.body.innerText.includes(${JSON.stringify(term)})`);
-  const waitText = (term) => poll(() => hasText(term), term);
-  const clickText = (label) => evaluate(`[...document.querySelectorAll("button")].find(b => b.textContent.trim() === ${JSON.stringify(label)}).click()`);
-  await call("Page.enable");
-  await call("Runtime.enable");
-  await call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+await withChrome(false, async ({ call, evaluate, poll, visible, waitText, clickText, hasText, exceptions }) => {
   await call("Page.addScriptToEvaluateOnNewDocument", { source: `
 
     window.framesMs = [];
@@ -242,6 +182,17 @@ try {
   await poll(() => visible(".diff-modal .monaco-diff-editor:not(.side-by-side)"), "narrow inline diff");
   await call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   const offlineVerification = !demo && process.argv.includes("--offline-verification");
+  // Requires an isolated API whose first verification cannot find the Docker image.
+  const retry = process.argv.includes("--retry-verification");
+  if (retry) {
+    assert(!demo && !offlineVerification);
+    await evaluate('window.savedSocket = window.WebSocket; window.WebSocket = class { constructor() { throw new Error("Unavailable"); } }');
+    await clickText("Verify patch in sandbox");
+    await waitText("The prepared sandbox image is unavailable");
+    await waitText("Verification logs may be incomplete");
+    assert.equal(await visible(".diff-modal a"), false);
+    await evaluate("window.WebSocket = window.savedSocket");
+  }
   if (offlineVerification) {
     await evaluate('window.WebSocket = class { constructor() { throw new Error("Unavailable"); } }');
   } else if (!demo && process.argv.includes("--disconnect")) {
@@ -269,7 +220,7 @@ try {
     await waitText("Verification logs may be incomplete");
   } else if (!demo) {
     if (process.argv.includes("--disconnect")) assert.equal(await evaluate("window.interrupted"), true);
-    await poll(() => evaluate("window.completions === 1 && window.verifyLines.length > 0"), "verification events");
+    await poll(() => evaluate(`window.completions === ${retry ? 2 : 1} && window.verifyLines.length > 0`), "verification events");
     await poll(() => evaluate(`document.querySelector('pre[aria-label="Verification logs"]')?.textContent === window.verifyLines.join("\\n")`), "verification log contents");
   }
   assert.equal(await evaluate("window.seq.every((seq,i) => seq === i+1)"), true);
@@ -286,8 +237,4 @@ try {
       return gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info").UNMASKED_RENDERER_WEBGL);
     })()`), nodes: graph.nodes.length, edges: graph.edges.length, logs, frames: frames.length,
     meanMs: frames.reduce((a,b) => a+b,0)/frames.length, medianMs: percentile(.5), p95Ms: percentile(.95) }));
-} finally {
-  ws?.close();
-  chrome.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 5 });
-}
+});

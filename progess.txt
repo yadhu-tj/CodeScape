@@ -199,3 +199,13 @@ Last updated: 2026-12-13 (India Standard Time)
   Its synthetic draft passed. Direct 3.8 Flash and Hydrogen drafts timed out.
   Developers review and verify generated patches before applying them.
 - 2026-12-17 Phase 7.3 local GitHub import passed the controlled Payflow walkthrough in the in-app browser and Chrome. See PHASE7_3.md.
+
+2026-12-18 Phase 7.3 validation (local changes on f6f5059)
+- Seven public imports, 21 exact lookups and 21 impact comparisons passed.
+- Fixed stale snapshot selection and retry completion matching. Verified the
+  browser recovery paths, 51 backend tests, eight frontend tests and build.
+- Five model probes passed after one provider retry. Human review still required.
+- Large-graph navigation fell below 60 FPS on Radeon. See PHASE7_3_VALIDATION.md.
+- Original tracker now counts 99/101. Exact planned tree and native Windows
+  sandbox compatibility remain open. Validation follow-ups are separate.
+2026-12-18 Matched GTX 1650, Radeon and SwiftShader across 63 samples. Large graphs remained below 60 FPS. See PHASE7_3_VALIDATION.md.

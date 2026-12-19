@@ -30,6 +30,12 @@ For detailed engine contracts, technology stack and database design use [PROJECT
 
 Resume from the last accepted per-run sequence during live verification. The verification POST supplies the verdict. The socket carries progress and can arrive later, so the UI allows four seconds after the response to drain pending events before warning of incomplete logs. This keeps a failed socket from hiding a valid server result. Replay stays finite. See [Phase 7.2](../PHASE7_2.md).
 
+## 18 December 2026 - Verification retries
+
+A patch ID can be reused after failure. Replaying a missed completion for that ID used to stop the new subscription early. A fresh live Phase 4 verification now returns `verification_seq` from its published completion. The UI waits for that specific sequence, clears previous-attempt logs at the boundary and warns on gaps. The POST still decides the verdict. Recorded verification and previously verified responses do not issue new completions. See the [retry exercise](../PHASE7_3_VALIDATION.md).
+
+The in-app walkthrough exposed an ID collision after a database reset. Bind graph restoration to repository identity and source metadata when the list is available. If the API is unavailable, continue to show the explicitly labelled offline snapshot. The browser test simulates both states.
+
 ## Evidence boundaries
 
 The initial handover used recent exchanges in the Phase 0–7, discussion and UI conversations, repository history and local files. It is a synthesis, not a transcript. Earlier suggestions may have been superseded. When changing a decision, record the date, previous constraint, new evidence, chosen alternative and affected tests here.

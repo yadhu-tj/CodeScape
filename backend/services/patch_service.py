@@ -254,8 +254,10 @@ async def verify_phase4_patch(patch_id, settings, db, broker):
         patch.verification_report = report
         patch.verified_at = datetime.now(UTC) if verified else None
         result = _patch_data(patch)
-    await broker.publish(run.id, "patch_verification_completed", {"patch_id": patch_id, "status": result["status"]})
-    return result
+    completion = await broker.publish(
+        run.id, "patch_verification_completed", {"patch_id": patch_id, "status": result["status"]},
+    )
+    return {**result, "verification_seq": completion["seq"]}
 
 
 async def phase4_patch(patch_id, db):

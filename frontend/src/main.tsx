@@ -62,10 +62,15 @@ function App() {
   const [ingestionError, setIngestionError] = useState<string | null>(null);
   const repositories = useResource<Repository[]>("/repos", revision);
   const { snapshot, setSnapshot, restoring } = useLastGraphSnapshot();
-  const cachedRepo = snapshot && (!repositories.data || repositories.data.some(({ id }) => id === snapshot.repo_id))
-    ? snapshot.graph.repo : null;
+  // A fresh database can reuse a numeric ID for unrelated source. Wait for
+  // the list before restoring, but retain the local snapshot when offline.
+  const saved = snapshot?.graph.repo;
+  const cachedRepo = saved && !repositories.loading && (repositories.error ||
+    repositories.data?.some(repo => repo.id === saved.id && repo.name === saved.name &&
+      repo.source_sha256 === saved.source_sha256 && repo.source_url === saved.source_url &&
+      repo.commit_sha === saved.commit_sha)) ? saved : null;
   const repoId = selectedId ?? cachedRepo?.id ?? (restoring ? null : repositories.data?.at(-1)?.id ?? null);
-  const graph = useGraphSnapshot(repoId, snapshot, setSnapshot);
+  const graph = useGraphSnapshot(repoId, cachedRepo ? snapshot : null, setSnapshot);
   const options = repositories.data ?? (cachedRepo ? [cachedRepo] : []);
   const optionValue = options.find(({ id }) => id === repoId)?.id ?? "";
 

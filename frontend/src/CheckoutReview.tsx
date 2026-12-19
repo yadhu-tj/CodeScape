@@ -169,12 +169,22 @@ export function CheckoutReview({ store, node, terminal }: {
     // a slow or unavailable socket cannot hide a successful verification.
     let finish!: (complete: boolean) => void;
     const drained = new Promise<boolean>(resolve => { finish = resolve; });
+    // A retry can replay a missed completion for the same patch ID.
+    // Either the HTTP response or its matching event can arrive first.
+    let expectedSeq: number | undefined;
+    let completedSeq: number | undefined;
+    let gap = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (!candidate.replay) {
       signal.addEventListener("abort", () => finish(false), { once: true });
       stopStream.current = streamRun(apiUrl(`/runs/${run.id}/stream`), run.id, ({ seq, event, payload }) => {
         if (!isCurrent(signal)) return;
+        if (seq !== cursor.current + 1) gap = true;
         cursor.current = seq;
+        if (completedSeq !== undefined) {
+          setVerificationLogs([]);
+          completedSeq = undefined;
+        }
         if (event === "chaos_test_completed") regressionComplete.current = true;
         if (event === "container_log" && typeof payload.line === "string") {
           const line = payload.line;
@@ -182,9 +192,8 @@ export function CheckoutReview({ store, node, terminal }: {
           if (regressionComplete.current) setVerificationLogs(lines => [...lines, line].slice(-1000));
         }
         if (event === "patch_verification_completed" && payload.patch_id === candidate.id) {
-          finish(true);
-          stopStream.current?.();
-          setStreamStatus(null);
+          completedSeq = seq;
+          if (seq === expectedSeq) finish(!gap);
         }
       }, status => {
         setStreamStatus(status);
@@ -196,6 +205,8 @@ export function CheckoutReview({ store, node, terminal }: {
       if (!isCurrent(signal)) return;
       store.setState({ patch: verified });
       if (!candidate.replay) {
+        expectedSeq = verified.verification_seq;
+        if (expectedSeq !== undefined && completedSeq === expectedSeq) finish(!gap);
         timer = setTimeout(() => finish(false), 4000);
         const complete = await drained;
         if (isCurrent(signal)) setStreamWarning(!complete);
