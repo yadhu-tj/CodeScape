@@ -171,6 +171,33 @@ patch drafting. All draft attempts share a 30-second deadline. The application
 logs the model that produced a valid draft at INFO level. Embedding retries use
 the configured embedding model.
 
+## Manage snapshots
+
+Before starting an existing installation, activate the backend environment and run
+`python -m alembic -c backend/alembic.ini upgrade head` from the project root.
+Revision 0004 preserves older graphs and evidence. Import their original source
+once to record the inputs needed for future reuse and refresh.
+
+- **Import GitHub** and **Load payflow-core** read the current source. A matching
+  import opens the newest matching intact snapshot. Remote imports still fetch
+  the source to check its contents. The import response retains HTTP 201 for
+  compatibility. Use the snapshot ID to identify the graph.
+- **Refresh snapshot** reads the original source again with the saved import
+  root and creates a new graph, even for identical content. The older graph
+  keeps its runs and patches. The UI refresh uses local analysis. API clients
+  can request embeddings with `embed: true` on import.
+- **Delete snapshot** previews the selected ID and evidence counts. Confirmation
+  permanently removes its graph, runs, events, patches and managed copy. The
+  original checkout stays in place. Demo evidence and ongoing work block
+  deletion. If disk cleanup fails, restart the live API with the same storage
+  root to retry. Check the server log for any outstanding cleanup.
+
+API clients can force a new import with `refresh: true` on `POST /api/v1/repos`
+or use `POST /api/v1/repos/{id}/refresh`. To delete, review the response from
+`GET /api/v1/repos/{id}/deletion` and send its `confirmation` field in the JSON
+body of `DELETE /api/v1/repos/{id}`. Review again after a conflict. A true
+`cleanup_pending` means the database deletion committed and disk cleanup remains.
+
 ## Ingest and inspect a repository
 
 In live mode choose **Import GitHub**, paste a public repository URL such as
@@ -227,7 +254,7 @@ To use semantic search, ingest with `"embed": true` and send
 The browser offers the same option in its search mode selector. Live search
 uses the configured Gemini provider for the redacted query and a bounded
 source summary. It uses vectors recorded for the configured embedding model.
-Run Alembic revision 0003 and re-ingest older embedded snapshots to record their
+Upgrade Alembic to head and re-ingest older embedded snapshots to record their
 model. Query embedding errors or weak matches use local search. A summary
 failure preserves the semantic anchor and call context.
 

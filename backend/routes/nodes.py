@@ -71,7 +71,9 @@ async def create_chaos_run(
     node = await get_node(node_id, db)
     if node is None:
         raise HTTPException(404, "Node not found")
-    repo = await db.get(Repo, node["repo_id"])
+    repo = await db.get(Repo, node["repo_id"], with_for_update={"read": True})
+    if repo is None:
+        raise HTTPException(404, "Snapshot was deleted.")
     signature_case = supports_signature_case(node, repo.source_sha256)
     if settings.DEMO_MODE:
         run = await db.scalar(recording().where(ChaosRun.node_id == node_id))

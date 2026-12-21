@@ -265,6 +265,12 @@ Local acceptance on 17 December 2026. [Evidence and reproduction](validation/PHA
 - [x] Iteration 4 covered src fallback, receiver chains, inheritance, typed loops, closures and factory propagation. Seven matched snapshots gained 354 probable links.
 - [x] Iteration 5 closed after three unseen projects, seven pinned regressions, false-positive fixes, live impact checks, Payflow Docker verification and browser validation. See [final evidence and limitations](validation/PHASE7_5.md).
 
+## Local snapshot management — 21 December 2026
+
+- [x] Reuse intact snapshots, serialize matching imports and enrich existing graphs.
+- [x] Refresh explicitly and preserve prior evidence. Confirm deletion, protect active and seeded runs, and retry disk cleanup after interruption.
+- [x] Check live browser controls and recorded Payflow replay. See [handover](SESSION_HANDOVER.md) and [guide](guide.md#manage-snapshots).
+
 ## Phase 8 — Deferred
 > Owner: **Yadhu** · Both optional extensions are deferred. Phase 7.5 closes feature development for this release.
 

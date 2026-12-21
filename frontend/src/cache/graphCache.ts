@@ -16,6 +16,12 @@ const db = new Dexie("codescape-graphs");
 db.version(1).stores({ snapshots: "backend" });
 const snapshots: Table<GraphSnapshot, string> = db.table("snapshots");
 
+export async function forgetSnapshot(repoId: number) {
+  await db.transaction("rw", snapshots, async () => {
+    if ((await snapshots.get(backend))?.repo_id === repoId) await snapshots.delete(backend);
+  });
+}
+
 export function useLastGraphSnapshot() {
   const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
   const [restoring, setRestoring] = useState(true);

@@ -117,6 +117,9 @@ def test_bounds():
                     base = "/api/v1"
                     self.assertEqual(client.post(base + "/repos", json={}).json()["data"]["id"], owned[-1])
                     self.assertEqual(client.post(base + "/repos", json={"source": "other"}).status_code, 409)
+                    snapshot_url = f"{base}/repos/{owned[-1]}"
+                    self.assertEqual(client.post(snapshot_url + "/refresh").status_code, 409)
+                    self.assertEqual(client.get(snapshot_url + "/deletion").status_code, 409)
                     node = f"{base}/nodes/{ids['node_id']}"
                     self.assertTrue(client.get(node).json()["data"]["replay"])
                     self.assertEqual(client.post(node + "/chaos-runs", json={"mode": "generated"}).status_code, 409)

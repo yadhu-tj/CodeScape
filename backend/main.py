@@ -11,7 +11,7 @@ if __package__:
     from .database import Database
     from .routes.nodes import router as nodes_router
     from .routes.patches import router as patches_router
-    from .routes.repos import router as repos_router
+    from .routes.repos import resume_cleanup, router as repos_router
     from .routes.runs import router as runs_router
     from .schemas.common import api_response, error_response
     from .services.queue_service import LogStreamBroker
@@ -20,7 +20,7 @@ else:
     from database import Database
     from routes.nodes import router as nodes_router
     from routes.patches import router as patches_router
-    from routes.repos import router as repos_router
+    from routes.repos import resume_cleanup, router as repos_router
     from routes.runs import router as runs_router
     from schemas.common import api_response, error_response
     from services.queue_service import LogStreamBroker
@@ -40,6 +40,8 @@ def create_app(demo_mode: bool | None = None) -> FastAPI:
         app.state.database = database
         try:
             await database.init_db()
+            if not settings.DEMO_MODE:
+                await resume_cleanup(database, settings.REPOS_STORAGE_PATH)
             redis_url = settings.REDIS_URL.get_secret_value() if settings.REDIS_URL else None
             app.state.log_stream = LogStreamBroker(database, redis_url)
             try:
@@ -58,7 +60,7 @@ def create_app(demo_mode: bool | None = None) -> FastAPI:
     application.add_middleware(
         CORSMiddleware,
         allow_origins=[origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()],
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Content-Type"],
     )
 

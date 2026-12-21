@@ -28,11 +28,11 @@ class Database:
                 WHERE NOT attribute.attisdropped AND (
                     (attribute.attrelid = pg_catalog.to_regclass('nodes') AND attribute.attname = 'embedding')
                     OR (attribute.attrelid = pg_catalog.to_regclass('repos')
-                        AND attribute.attname IN ('source_sha256', 'embedding_status', 'embedding_model'))
+                        AND attribute.attname IN ('source_sha256', 'embedding_status', 'embedding_model', 'source_locator', 'import_root', 'analysis_version'))
                 )
                 """))
             columns = dict(result.tuples().all())
-        required = {"source_sha256", "embedding_status", "embedding_model"}
+        required = {"source_sha256", "embedding_status", "embedding_model", "source_locator", "import_root", "analysis_version"}
         if columns.get("embedding") != "vector(768)" or not required <= columns.keys():
             raise RuntimeError("Required CodeScape schema is missing. Run alembic upgrade head.")
 

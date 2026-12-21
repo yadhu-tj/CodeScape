@@ -1,16 +1,23 @@
-# CodeScape handover · 19 December 2026
-
-[Release validation report](validation/RC1.md) · Manual replay and live GitHub import passed. The automated invalid URL check needed one retry.
+# CodeScape handover · 21 December 2026
 
 ## Current state
 
-Local and remote main matched at e4e65ea after PR #18. The [Phase 7.5 results](validation/PHASE7_5.md) are on main. Reimport older snapshots to refresh their graphs.
+Version 1.0.0 was published at 079d43d after merged-main smoke checks. See the [candidate report](validation/RC1.md) for the earlier validation. Phase 8 remains deferred.
 
-Local branch release/v1.0-prep prepares 1.0.0. The [documentation index](README.md) separates current guides, validation and historical material. Preserve local presentation exports and locks. The [MIT License](../LICENSE) and version metadata are pending integration. The full workflow ran on RC1. The final metadata passed static checks.
+Snapshot management is on patchup-snapshots based on 079d43d.
+[Revision 0004 and usage](guide.md#manage-snapshots) cover matching imports,
+forced refresh and confirmed deletion with durable cleanup.
+
+On disposable WSL PostgreSQL, upgrade and Alembic check passed. Backend discovery
+passed 63 of 67 with three Docker skips and one Windows symlink skip. All ten
+frontend tests and the production build passed. Chrome checked live Payflow
+reuse, refresh, cancel, delete and empty reload. Recorded Payflow passed 205 events,
+203 log lines, verification and export. The live check used local imports without
+Docker execution. Existing user databases still need migration.
 
 ## Next reproducible step
 
-Repeat the browser checks on merged main before tagging. The [release checklist](RELEASE.md) records the clean frontend build, ten passing frontend tests, 65 passing backend tests including Docker. The owner handles PRs and merges. Phase 8 remains deferred.
+Upgrade the intended live database to Alembic head before starting the API.
 
 ## Checks and setup
 

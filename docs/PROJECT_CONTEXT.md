@@ -348,6 +348,14 @@ CREATE EXTENSION IF NOT EXISTS vector;
 
 ```
 
+### Snapshot lifecycle (revision 0004)
+
+`repos.source_locator` stores the original URL or local path privately for refresh.
+The bundled fixture uses a null locator. Match locator, commit, source hash,
+`import_root` and `analysis_version` for reuse. Legacy rows lack analysis metadata.
+`snapshot_cleanup` records the managed directory by deleted repository ID until
+filesystem cleanup completes. See [snapshot operations](guide.md#manage-snapshots).
+
 ### 1. `repos`
 
 ```sql

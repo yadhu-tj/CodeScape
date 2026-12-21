@@ -4,6 +4,8 @@ export interface Repository {
   source_url: string | null;
   commit_sha: string | null;
   source_sha256: string | null;
+  import_root?: string | null;
+  analysis_version?: string | null;
 }
 
 export interface GraphNode {

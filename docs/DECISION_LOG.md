@@ -64,6 +64,19 @@ The Cliff-specific rule requires one recognizable App, command subclasses, a Non
 
 Contradictory bindings take precedence over return annotations. Do not infer instance fields for a class receiver, and track nested member writes across methods. The [final audit](validation/PHASE7_5.md) includes three adversarial regression cases. Leave inherited test fixtures and runtime injection outside the closed Phase 7.5 scope.
 
+## 21 December 2026 — Snapshot lifecycle
+
+Ordinary imports serialize by digest in PostgreSQL and verify the managed copy
+before reuse. Increment `ANALYSIS_VERSION` when graph semantics change. Keep
+embeddings independent so enrichment can reuse the same graph. Legacy imports
+have unknown analysis settings, so retain them until explicit deletion.
+Refresh always creates a new ID to preserve historical evidence.
+
+Deletion locks the repository and checks run and patch rows against the preview.
+The database cascade and cleanup record commit together before removing files.
+A crash can leave pending files that the next live startup retries. This order
+keeps a database rollback from leaving a graph with missing files.
+
 ## Evidence boundaries
 
 The initial handover used recent exchanges in the Phase 0–7, discussion and UI conversations, repository history and local files. It is a synthesis, not a transcript. Earlier suggestions may have been superseded. When changing a decision, record the date, previous constraint, new evidence, chosen alternative and affected tests here.
