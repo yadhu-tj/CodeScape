@@ -37,6 +37,7 @@ class Snapshot:
     source_sha256: str
     source_url: str | None
     commit_sha: str | None
+    source_locator: str | None = None
 
 
 def _excluded(name: str) -> bool:
@@ -368,7 +369,7 @@ def acquire_snapshot(source: str | None, storage: Path, import_root: Path, git_h
         else:
             commit = _local_commit(local) if source else None
             digest = _copy_files(destination, _inventory(_local_files(local, storage)))
-        return Snapshot(name, destination, digest, url, commit)
+        return Snapshot(name, destination, digest, url, commit, url or (str(local) if source else None))
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         if destination:
             discard_snapshot(destination, storage)

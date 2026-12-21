@@ -4,8 +4,9 @@ import asyncio
 from dataclasses import asdict
 import logging
 import math
+from pathlib import Path
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 if __package__ == "backend.services":
@@ -19,7 +20,7 @@ else:
 
 from .ai_provider import AIProvider, GeminiProvider
 from .python_graph import analyze_snapshot
-from .repository_snapshot import acquire_snapshot, discard_snapshot
+from .repository_snapshot import acquire_snapshot, discard_snapshot, snapshot_content_hash
 
 
 BATCH_SIZE = 32
@@ -27,20 +28,54 @@ EMBEDDING_TIMEOUT_SECONDS = 90
 logger = logging.getLogger(__name__)
 
 
-async def _persist_graph(source: str | None, db: AsyncSession, settings: Settings,
-                         embedding_status: str, import_root: str) -> Repo:
+# Bump when parsing, resolution or graph serialization changes.
+ANALYSIS_VERSION = "1"
+
+
+async def _persist_graph(source, db, settings, embedding_status, import_root, refresh):
     snapshot = await asyncio.to_thread(
         acquire_snapshot, source, settings.REPOS_STORAGE_PATH,
         settings.REPOS_IMPORT_ROOT, settings.REPOS_GIT_HOSTS,
     )
+    keep = False
     try:
-        graph = await asyncio.to_thread(analyze_snapshot, snapshot.path, import_root)
         async with db.begin():
+            # Serialize matching imports even across API processes.
+            await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:digest, 0))"),
+                             {"digest": snapshot.source_sha256})
+            if not refresh:
+                existing = await db.scalar(select(Repo).where(
+                    Repo.source_locator == snapshot.source_locator,
+                    Repo.source_sha256 == snapshot.source_sha256,
+                    Repo.commit_sha == snapshot.commit_sha,
+                    Repo.import_root == import_root,
+                    Repo.analysis_version == ANALYSIS_VERSION,
+                    Repo.status == "ready",
+                ).order_by(Repo.id.desc()).limit(1).with_for_update())
+                if existing:
+                    try:
+                        digest = await asyncio.to_thread(
+                            snapshot_content_hash, Path(existing.local_path), settings.REPOS_STORAGE_PATH,
+                        )
+                    except (ValueError, OSError):
+                        digest = None
+                    if digest == snapshot.source_sha256:
+                        ready = (existing.embedding_status == "ready" and
+                                 existing.embedding_model == settings.GEMINI_EMBEDDING_MODEL)
+                        enrich = embedding_status == "pending" and not ready and existing.embedding_status != "pending"
+                        if enrich:
+                            existing.embedding_status = "pending"
+                        return existing, enrich
+            graph = await asyncio.to_thread(analyze_snapshot, snapshot.path, import_root)
             repo = await store_graph(snapshot, graph, db, embedding_status)
-    except Exception:
-        await asyncio.to_thread(discard_snapshot, snapshot.path, settings.REPOS_STORAGE_PATH)
-        raise
-    return repo
+            repo.source_locator = snapshot.source_locator
+            repo.import_root = import_root
+            repo.analysis_version = ANALYSIS_VERSION
+        keep = True
+        return repo, embedding_status == "pending"
+    finally:
+        if not keep:
+            await asyncio.to_thread(discard_snapshot, snapshot.path, settings.REPOS_STORAGE_PATH)
 
 
 async def store_graph(snapshot, graph, db: AsyncSession, embedding_status: str) -> Repo:
@@ -109,22 +144,22 @@ async def _embed_repository(repo: Repo, db: AsyncSession, provider: AIProvider,
 
 async def ingest_repository(repo_path_or_url: str | None, db: AsyncSession, *,
                             settings: Settings | None = None, embed: bool = False,
-                            import_root: str = ".") -> Repo:
+                            import_root: str = ".", refresh: bool = False) -> Repo:
     settings = settings or Settings()
     status = "disabled"
     if embed and not settings.DEMO_MODE:
         status = "pending" if settings.AI_PROVIDER == "gemini" and settings.GEMINI_API_KEY else "unavailable"
     # A disconnected client must not leave a partial snapshot or an open transaction.
-    persist = asyncio.create_task(_persist_graph(repo_path_or_url, db, settings, status, import_root))
+    persist = asyncio.create_task(_persist_graph(repo_path_or_url, db, settings, status, import_root, refresh))
     try:
-        repo = await asyncio.shield(persist)
+        repo, enrich = await asyncio.shield(persist)
     except asyncio.CancelledError:
-        repo = await persist
-        if status == "pending":
+        repo, enrich = await persist
+        if enrich:
             async with db.begin():
                 repo.embedding_status = "cancelled"
         raise
-    if status != "pending":
+    if not enrich:
         return repo
 
     repo_id = repo.id

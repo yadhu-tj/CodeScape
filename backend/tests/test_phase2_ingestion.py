@@ -678,6 +678,64 @@ class RepositoryAPITests(unittest.TestCase):
         self.repo_ids.append(repo["id"])
         return repo
 
+    def test_deletion_guardrails(self):
+        from backend.models import ChaosRun
+
+        repo = self.post_repo()
+        endpoint = f"/api/v1/repos/{repo['id']}"
+        preview = self.client.get(endpoint + "/deletion").json()["data"]
+        node = self.client.get(endpoint + "/graph").json()["data"]["nodes"][0]
+
+        async def add_run():
+            async with self.app.state.database.sessions.begin() as db:
+                db.add(ChaosRun(repo_id=repo["id"], node_id=node["id"], status="running"))
+
+        async def change_run(status, seed_key):
+            async with self.app.state.database.sessions.begin() as db:
+                await db.execute(update(ChaosRun).where(ChaosRun.repo_id == repo["id"]).values(status=status, seed_key=seed_key))
+
+        self.client.portal.call(add_run)
+        self.assertEqual(self.client.get(endpoint + "/deletion").status_code, 409)
+        self.client.portal.call(change_run, "completed", "protected-demo")
+        self.assertEqual(self.client.get(endpoint + "/deletion").status_code, 409)
+        self.client.portal.call(change_run, "completed", None)
+        self.assertEqual(self.client.request("DELETE", endpoint, json=preview).status_code, 409)
+        self.assertEqual(self.client.get(endpoint + "/graph").status_code, 200)
+
+    def test_snapshot_lifecycle(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from backend.routes.repos import resume_cleanup
+
+        settings = self.app.state.settings
+        project = settings.REPOS_IMPORT_ROOT / "local"
+        (project / "src").mkdir(parents=True)
+        source = project / "src" / "example.py"
+        source.write_text("x = 1")
+        with ThreadPoolExecutor(2) as pool:
+            first, second = pool.map(self.post_repo, [{"source": "local"}] * 2)
+        self.assertEqual(first["id"], second["id"])
+        self.assertEqual(len(list(settings.REPOS_STORAGE_PATH.iterdir())), 1)
+        rooted = self.post_repo({"source": "local", "import_root": "src"})
+        self.assertNotEqual(rooted["id"], first["id"])
+        endpoint = f"/api/v1/repos/{first['id']}"
+        refreshed = self.client.post(endpoint + "/refresh").json()["data"]
+        self.repo_ids.append(refreshed["id"])
+        self.assertNotEqual(refreshed["id"], first["id"])
+        self.assertEqual(self.post_repo({"source": "local"})["id"], refreshed["id"])
+        with patch("backend.services.ingestion_service.ANALYSIS_VERSION", "next"):
+            self.assertNotEqual(self.post_repo({"source": "local"})["id"], refreshed["id"])
+        source.write_text("x = 2")
+        self.assertNotEqual(self.post_repo({"source": "local"})["id"], refreshed["id"])
+        preview = self.client.get(endpoint + "/deletion").json()["data"]
+        self.assertEqual(self.client.request("DELETE", endpoint, json={"confirmation": "0"*64}).status_code, 409)
+        with patch("backend.routes.repos.discard_snapshot", side_effect=OSError):
+            result = self.client.request("DELETE", endpoint, json=preview)
+            self.assertTrue(result.json()["data"]["cleanup_pending"])
+        self.assertEqual(self.client.get(endpoint + "/graph").status_code, 404)
+        self.client.portal.call(resume_cleanup, self.app.state.database, settings.REPOS_STORAGE_PATH)
+        self.assertEqual(len(list(settings.REPOS_STORAGE_PATH.iterdir())), 4)
+        self.assertEqual(source.read_text(), "x = 2")
+
     def test_showcase_graph_roundtrip_and_local_search(self):
         repo = self.post_repo()
         self.assertEqual(len(repo["source_sha256"]), 64)
@@ -732,7 +790,7 @@ class RepositoryAPITests(unittest.TestCase):
 
     def test_semantic_search_preserves_anchor_when_summary_fails(self):
         repo = self.post_repo()
-        other = self.post_repo()
+        other = self.post_repo({"refresh": True})
         query_vector = [1.0] + [0.0] * 767
         selected = [0.8, 0.6] + [0.0] * 766
         unrelated = [0.0, 1.0] + [0.0] * 766
@@ -845,7 +903,7 @@ class RepositoryAPITests(unittest.TestCase):
             encoding="utf-8",
         )
         repo = self.post_repo({"source": "diamond"})
-        other_repo = self.post_repo({"source": "diamond"})
+        other_repo = self.post_repo({"source": "diamond", "refresh": True})
 
         def node_ids(repo_id):
             graph = self.client.get(f"/api/v1/repos/{repo_id}/graph").json()["data"]
@@ -903,13 +961,16 @@ class RepositoryAPITests(unittest.TestCase):
         mock = AsyncMock()
         mock.embed_texts.side_effect = lambda batch: [[1.0] * 768 for _ in batch]
         with patch("backend.services.ingestion_service.GeminiProvider", return_value=mock):
+            original = self.post_repo()
             enriched = self.post_repo({"embed": True})
+            self.assertEqual(original["id"], enriched["id"])
+            self.assertEqual(self.post_repo({"embed": True})["id"], enriched["id"])
             self.assertEqual(enriched["embedding_status"], "ready")
             self.assertEqual(enriched["embedding_model"], self.app.state.settings.GEMINI_EMBEDDING_MODEL)
             self.assertEqual([len(call.args[0]) for call in mock.embed_texts.await_args_list], [32, 24])
             self.assertEqual(self.client.portal.call(self.stored_embeddings, enriched["id"]), 56)
             mock.embed_texts.side_effect = [[[1.0] * 768] * 32, [[1.0]] * 24]
-            failed = self.post_repo({"embed": True})
+            failed = self.post_repo({"embed": True, "refresh": True})
             self.assertEqual(failed["embedding_status"], "failed")
             self.assertEqual(self.client.portal.call(self.stored_embeddings, failed["id"]), 0)
         self.assertEqual(self.client.get(f"/api/v1/repos/{failed['id']}/graph").status_code, 200)
@@ -943,6 +1004,13 @@ class RepositoryAPITests(unittest.TestCase):
         self.assertEqual(verified.status_code, 200, verified.text)
         self.assertEqual(verified.json()["data"]["status"], "verified")
         self.assertEqual(repeated.json(), verified.json())
+
+        endpoint = f"/api/v1/repos/{repo['id']}"
+        details = self.client.get(endpoint + "/deletion").json()["data"]
+        self.assertEqual((details["runs"], details["patches"]), (1, 1))
+        self.assertEqual(self.client.request("DELETE", endpoint, json=details).status_code, 200)
+        self.assertEqual(self.client.get(f"/api/v1/runs/{recorded['id']}").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/v1/patches/{patch_id}/export").status_code, 404)
 
     @unittest.skipUnless(os.environ.get("CODESCAPE_PHASE4_DOCKER_TESTS"), "Requires the reviewed Docker image.")
     def test_reviewed_signature_run_drafts_and_verifies_a_read_only_patch(self):

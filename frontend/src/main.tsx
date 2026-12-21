@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { CloudOff, FolderOpen, GitBranch, Menu, Network, PanelRight, RefreshCw } from "lucide-react";
 
 import { api, useResource } from "./api";
-import { useGraphSnapshot, useLastGraphSnapshot } from "./cache/graphCache";
+import { forgetSnapshot, useGraphSnapshot, useLastGraphSnapshot } from "./cache/graphCache";
 import { LeftFileRail } from "./components/HUD/LeftFileRail";
 import { Inspector } from "./Inspector";
 import { SymbolSearch } from "./SymbolSearch";
@@ -68,7 +68,8 @@ function App() {
   const cachedRepo = saved && !repositories.loading && (repositories.error ||
     repositories.data?.some(repo => repo.id === saved.id && repo.name === saved.name &&
       repo.source_sha256 === saved.source_sha256 && repo.source_url === saved.source_url &&
-      repo.commit_sha === saved.commit_sha)) ? saved : null;
+      repo.commit_sha === saved.commit_sha && repo.import_root === saved.import_root &&
+      repo.analysis_version === saved.analysis_version)) ? saved : null;
   const repoId = selectedId ?? cachedRepo?.id ?? (restoring ? null : repositories.data?.at(-1)?.id ?? null);
   const graph = useGraphSnapshot(repoId, cachedRepo ? snapshot : null, setSnapshot);
   const options = repositories.data ?? (cachedRepo ? [cachedRepo] : []);
@@ -98,6 +99,39 @@ function App() {
     }
   }
 
+  async function manageSnapshot(action: "refresh" | "delete") {
+    if (!repoId) return;
+    const path = `/repos/${repoId}`;
+    setIngesting(true);
+    setIngestionError(null);
+    try {
+      if (action === "refresh") {
+        const fresh = await api<Repository>(path + "/refresh", { method: "POST" });
+        setSelectedId(fresh.id);
+      } else {
+        const details = await api<{ name: string; runs: number; patches: number; confirmation: string }>(
+          path + "/deletion",
+        );
+        if (!window.confirm(
+          `Permanently delete ${details.name} #${repoId}, its stored graph and files, ` +
+          `${details.runs} runs and ${details.patches} patches? Your original source stays in place.`,
+        )) return;
+        const result = await api<{ cleanup_pending: boolean }>(path, {
+          method: "DELETE", data: { confirmation: details.confirmation },
+        });
+        setSnapshot(null);
+        setSelectedId(options.filter(repo => repo.id !== repoId).at(-1)?.id ?? null);
+        if (result.cleanup_pending) setIngestionError("Snapshot removed. Restart the API to retry disk cleanup.");
+        await forgetSnapshot(repoId).catch(() => setIngestionError("Could not clear the offline copy."));
+      }
+      setRevision(current => current + 1);
+    } catch (error) {
+      setIngestionError(error instanceof Error ? error.message : "Snapshot operation failed.");
+    } finally {
+      setIngesting(false);
+    }
+  }
+
   const disconnected = Boolean(repositories.error || graph.error);
   const status = disconnected ? "Disconnected · API unreachable"
     : graph.graph ? `${graph.graph.summary.node_count} symbols · Graph ready`
@@ -116,7 +150,7 @@ function App() {
         <label htmlFor="repository">Repository</label>
         <select id="repository" value={optionValue}
           onChange={(event) => setSelectedId(Number(event.target.value))}
-          disabled={!repositories.data?.length}>
+          disabled={ingesting || !repositories.data?.length}>
           {optionValue === "" && <option value="" disabled>No repository</option>}
           {options.map((repo) => <option key={repo.id} value={repo.id}>{repo.name}{repo.source_url && repo.commit_sha && " @" + repo.commit_sha.slice(0, 8)} #{repo.id}</option>)}
         </select>
@@ -129,6 +163,13 @@ function App() {
           <FolderOpen aria-hidden="true" size={15} />
           {ingesting ? "Loading…" : "Load payflow-core"}
         </button>
+        {health.data?.demo_mode === false && optionValue !== "" && <>
+          <button disabled={ingesting || !options.find(repo => repo.id === repoId)?.import_root}
+            title="Create a new snapshot from the original source. Re-import legacy snapshots first."
+            onClick={() => manageSnapshot("refresh")}>Refresh snapshot</button>
+          <button disabled={ingesting || Boolean(repositories.error) || graph.loading}
+            onClick={() => manageSnapshot("delete")}>Delete snapshot</button>
+        </>}
         <button className="icon" aria-label="Retry repository sync" title="Retry repository sync"
           disabled={ingesting || repositories.loading}
           onClick={() => disconnected ? window.location.reload() : setRevision(current => current + 1)}>
